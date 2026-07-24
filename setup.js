@@ -18,7 +18,9 @@ const DST = path.join(HOME, '.claude-accounts');
 const OR = '\x1b[38;2;217;119;87m', DIM = '\x1b[38;2;138;138;138m', OFF = '\x1b[97m',
       GR = '\x1b[38;2;126;186;120m', FT = '\x1b[38;2;82;80;76m', YEL = '\x1b[38;2;224;179;65m', RS = '\x1b[0m';
 
-const ENGINE = ['acctinfo.js', 'switcher.ps1', 'switcher.sh'];
+// setup.js ships into the install dir too, so the in-picker settings can hand
+// off `wire` / `uninstall` to it without duplicating that logic in acctinfo.js.
+const ENGINE = ['acctinfo.js', 'switcher.ps1', 'switcher.sh', 'setup.js'];
 
 function banner() {
   console.log('');
@@ -256,6 +258,13 @@ async function uninstall() {
   console.log('');
 }
 
+// Non-interactive: re-source the switcher into the shell rc files (repair).
+function wire() {
+  banner();
+  for (const f of wireShells()) console.log(`  ${GR}✓${RS} wired  ${FT}${f}${RS}`);
+  console.log(`  ${DIM}reload your shell (new terminal) to pick up changes.${RS}\n`);
+}
+
 function status() {
   banner();
   const reg = path.join(DST, 'profiles.json');
@@ -272,7 +281,8 @@ const cmd = (process.argv[2] || 'install').toLowerCase();
 (async () => {
   if (cmd === 'install') await install();
   else if (cmd === 'config' || cmd === 'reconfigure' || cmd === 'settings') await configMenu();
+  else if (cmd === 'wire' || cmd === 'rewire') wire();
   else if (cmd === 'uninstall' || cmd === 'remove') await uninstall();
   else if (cmd === 'status') status();
-  else { console.log('usage: claude-accounts [install | config | status | uninstall [--purge]]'); process.exit(1); }
+  else { console.log('usage: claude-accounts [install | config | status | wire | uninstall [--purge]]'); process.exit(1); }
 })();

@@ -220,24 +220,33 @@ function uiMain(regPath) {
   let lastLines = 0;
   const err = (s) => process.stderr.write(s);
 
-  const SETTINGS = ['launch command', 'usage window', '← back'];
+  const SET_ITEMS = [
+    { key: 'command',   label: 'launch command' },
+    { key: 'window',    label: 'usage window' },
+    { key: 'rewire',    label: 're-wire shells', hint: 'repair shell rc files' },
+    { key: 'uninstall', label: 'uninstall', hint: 'remove from this system', danger: true },
+    { key: 'back',      label: '← back' },
+  ];
 
   function buildSettingsRows() {
     const rows = []; const add = (p, c) => rows.push({ p, c });
     add(' ✻ claude  settings', ` ${OR}✻${RS} ${WT}claude${RS}  ${DM}settings${RS}`);
     add('', '');
-    const vals = [CONFIG.command, windowLabel(), null];
-    SETTINGS.forEach((label, i) => {
+    SET_ITEMS.forEach((it, i) => {
       const sel = state.setSel === i;
       const ptrP = sel ? '❯ ' : '  ', ptrC = sel ? `${OR}❯${RS} ` : '  ';
-      if (state.mode === 'setcmd' && i === 0) {
+      const lab = it.label.padEnd(16);
+      if (state.mode === 'setcmd' && it.key === 'command') {
         const b = state.buffer;
-        add(`${ptrP}${'launch command'.padEnd(16)}${b} `, `${ptrC}${WT}${'launch command'.padEnd(16)}${RS}${OFF}${b}${RS}${WT}▌${RS}`);
-      } else if (vals[i] === null) {
-        add(`${ptrP}${label}`, `${ptrC}${sel ? WT : DM}${label}${RS}`);
-      } else {
-        const nc = sel ? WT : OFF, lab = label.padEnd(16);
-        add(`${ptrP}${lab}${vals[i]}`, `${ptrC}${nc}${lab}${RS}${OFF}${vals[i]}${RS}`);
+        add(`${ptrP}${lab}${b} `, `${ptrC}${WT}${lab}${RS}${OFF}${b}${RS}${WT}▌${RS}`);
+      } else if (it.key === 'command' || it.key === 'window') {
+        const val = it.key === 'command' ? CONFIG.command : windowLabel();
+        add(`${ptrP}${lab}${val}`, `${ptrC}${sel ? WT : OFF}${lab}${RS}${OFF}${val}${RS}`);
+      } else if (it.key === 'back') {
+        add(`${ptrP}${it.label}`, `${ptrC}${sel ? WT : DM}${it.label}${RS}`);
+      } else {                                   // action rows (re-wire, uninstall)
+        const labCol = it.danger ? (sel ? RED : DM) : (sel ? WT : OFF);
+        add(`${ptrP}${lab}${it.hint}`, `${ptrC}${labCol}${lab}${RS}${DM}${it.hint}${RS}`);
       }
     });
     return rows;
@@ -295,7 +304,7 @@ function uiMain(regPath) {
     let hint;
     if (state.mode === 'list') hint = `${DM}↑↓ move · ↵ select · r rename · d delete · a add · s settings · q quit${RS}`;
     else if (state.mode === 'delete') { const nm = (reg.profiles[state.sel] || {}).label || ''; hint = `${RED}remove "${nm}"?${RS} ${DM}y / n${RS}`; }
-    else if (state.mode === 'settings') hint = `${DM}↑↓ move · ↵ change · esc back${RS}`;
+    else if (state.mode === 'settings') hint = `${DM}↑↓ move · ↵ select · esc back${RS}`;
     else if (state.mode === 'setcmd') hint = `${DM}type a name (blank = claude) · ↵ save · esc cancel${RS}`;
     else hint = `${DM}↵ save · esc cancel${RS}`;
     out.push(`    ${hint}`);
@@ -323,6 +332,15 @@ function uiMain(regPath) {
   function teardown() { try { process.stdin.setRawMode(false); } catch (_) {} process.stdin.pause(); err('\x1b[?25h'); }
   function quit() { erase(); teardown(); process.exit(0); }
   function launch(pr) { erase(); teardown(); process.stdout.write(pr.dir); process.exit(0); }
+  // Hand a settings action (wire / uninstall) to the installed setup.js. Its
+  // stdout is routed to fd 2 so it never lands in the dir the shell captures.
+  function handoff(args) {
+    erase(); teardown();
+    const sp = path.join(CFG_DIR, 'setup.js');
+    if (!fs.existsSync(sp)) { err(`\n  ${DM}setup.js not found in ~/.claude-accounts — re-run the installer.${RS}\n`); process.exit(0); }
+    const r = require('child_process').spawnSync(process.execPath, [sp, ...args], { stdio: ['inherit', 2, 2] });
+    process.exit(r.status || 0);
+  }
 
   function onKey(key) {
     state.msg = '';
@@ -347,10 +365,13 @@ function uiMain(regPath) {
       state.mode = 'list';
     } else if (state.mode === 'settings') {
       if (key === '\x1b[A' || key === 'k') state.setSel = Math.max(0, state.setSel - 1);
-      else if (key === '\x1b[B' || key === 'j') state.setSel = Math.min(2, state.setSel + 1);
+      else if (key === '\x1b[B' || key === 'j') state.setSel = Math.min(SET_ITEMS.length - 1, state.setSel + 1);
       else if (key === '\r' || key === '\n') {
-        if (state.setSel === 0) { state.mode = 'setcmd'; state.buffer = CONFIG.command; }
-        else if (state.setSel === 1) { CONFIG.window = CONFIG.window === '7d' ? '5h' : '7d'; saveConfig(CONFIG); state.msg = `usage window: ${windowLabel()}`; }
+        const it = SET_ITEMS[state.setSel];
+        if (it.key === 'command') { state.mode = 'setcmd'; state.buffer = CONFIG.command; }
+        else if (it.key === 'window') { CONFIG.window = CONFIG.window === '7d' ? '5h' : '7d'; saveConfig(CONFIG); state.msg = `usage window: ${windowLabel()}`; }
+        else if (it.key === 'rewire') return handoff(['wire']);
+        else if (it.key === 'uninstall') return handoff(['uninstall']);
         else state.mode = 'list';
       }
       else if (key === 'q' || key === '\x1b') state.mode = 'list';

@@ -106,11 +106,27 @@ claude-accounts uninstall    remove the switcher (unwire + delete engine)
 claude-accounts uninstall --purge   …and also delete every isolated account dir
 ```
 
-The same settings live **inside the picker** too — press `s` (or pick the
-**⚙ settings** row). Or use the CLI menu:
+**All of it also lives inside the picker** — press `s` (or pick the **⚙ settings**
+row) for the same options, no separate command needed:
 
 ```
-  Settings  ~/.claude-accounts
+  ╭─────────────────────────────────────────────────────╮
+  │  ✻ claude  settings                                 │
+  │                                                     │
+  │ ❯ launch command  claude                            │
+  │   usage window    5-hour                            │
+  │   re-wire shells  repair shell rc files             │
+  │   uninstall       remove from this system           │
+  │   ← back                                            │
+  ╰─────────────────────────────────────────────────────╯
+    ↑↓ move · ↵ select · esc back
+```
+
+`launch command` and `usage window` save on the spot; `re-wire shells` and
+`uninstall` hand off to the manager (same flow as the CLI below):
+
+```
+  Settings  ~/.claude-accounts        (claude-accounts config)
 
     1  launch command   claude · overrides claude
     2  usage window     5-hour · real limit shown

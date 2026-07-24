@@ -1,9 +1,10 @@
 # Claude account switcher
 
-Run multiple Claude Code accounts from one terminal — a picker UI on `claude`,
-plus add/remove any number of accounts. Each account is a fully isolated config
-dir (own login, history, projects) via `CLAUDE_CONFIG_DIR`. Your default
-`~/.claude` is never touched.
+Run multiple Claude Code accounts from one terminal — a picker UI on `claude`
+(or a command you pick), plus add/remove any number of accounts, and a per-account
+**usage tag** so you can see at a glance which accounts still have headroom. Each
+account is a fully isolated config dir (own login, history, projects) via
+`CLAUDE_CONFIG_DIR`. Your default `~/.claude` is never touched.
 
 Works in **PowerShell** and **bash/zsh** — **Windows, macOS, Linux** (smoke-tested
 on all three in CI). Needs **Node.js 16+** (the picker engine).
@@ -26,19 +27,41 @@ Interactive picker — arrow keys move, manage accounts in place:
   ╭─────────────────────────────────────────────────────╮
   │  ✻ claude  accounts                                 │
   │                                                     │
-  │ ❯ ● personal  you@gmail.com                         │
-  │      Astro · Personal Org                           │
-  │   ● work  you@company.com                           │
+  │ ❯ ● personal  you@gmail.com               ✗ wait    │
+  │      Astro · Personal Org · 97% used · 3m ago       │
+  │   ● work  you@company.com                 ✓ free    │
   │   ○ client  not logged in                           │
   │   + add account                                     │
   ╰─────────────────────────────────────────────────────╯
     ↑↓ move · ↵ select · r rename · d delete · a add · q quit
-    edunascimentt.dev
+    ✓ free · ⚠ busy · ✗ wait  (usage, last 5h · estimate)
+    tip: work has the most left
 ```
 
 `↑↓`/`j``k` move · `↵` launch the selected account · `r` rename · `d` delete ·
 `a` (or the **+ add account** row) add. Renaming and adding type **inside the
 box** — no separate prompt line. Delete asks `y / n` in the footer.
+
+### Which accounts can I use? — the usage tag
+
+Every logged-in account shows a plain verdict for the last **5 hours** (Claude's
+rolling limit window):
+
+| tag | meaning |
+|-----|---------|
+| `✓ free` (green) | plenty of headroom — use it |
+| `⚠ busy` (amber) | worked a fair bit — ease up |
+| `✗ wait` (red) | recently maxed — pick another account |
+
+The footer even names the account with the most left. Under the hood it sums
+weighted tokens from that account's own transcripts (`<config-dir>/projects/**/*.jsonl`)
+— Opus counts ~5×, cache reads ~0.1× — over the last 5h, against a budget matched
+to your plan (chosen at install).
+
+It's a *rested-vs-busy signal, not the real quota meter* — Anthropic doesn't
+expose remaining quota locally. If the levels feel off, re-run `claude-accounts
+config` and pick a different plan (or edit `budget` in `~/.claude-accounts/config.json`).
+`node acctinfo.js usage <registry>` prints the raw numbers as JSON.
 
 ## Install
 
@@ -55,8 +78,8 @@ claude-accounts                # install + wire shells
 
 **B — from the folder / a sent tarball** (no npm registry needed)
 ```bash
-# someone sent you claude-accounts-1.0.0.tgz:
-npm install -g ./claude-accounts-1.0.0.tgz && claude-accounts
+# someone sent you claude-accounts-1.1.0.tgz:
+npm install -g ./claude-accounts-1.1.0.tgz && claude-accounts
 # …or just run the script for your OS, from the unzipped folder:
 node setup.js          # any OS
 pwsh -File install.ps1 # Windows double-click-friendly
@@ -67,11 +90,18 @@ All paths run the same `setup.js`: copies the engine to `~/.claude-accounts/`,
 builds a registry (auto-detecting existing `~/.claude-<name>` dirs), and wires
 your shell rc files — **idempotent**, safe to re-run, replaces older blocks.
 
+The installer asks two quick things (Enter accepts the default):
+
+- **Make the picker your default `claude` command?** `Y` overrides bare `claude`;
+  `n` lets you name it instead (e.g. `cc`) and leaves the real `claude` untouched.
+- **Your plan** (Pro / Max 5× / Max 20×) — sets the usage-tag budget.
+
 Open a new terminal (or `. $PROFILE` / `source ~/.bashrc`).
 
 ### Manager commands
 ```
 claude-accounts            install / re-wire
+claude-accounts config     change the launch command or plan
 claude-accounts status     list installed accounts
 claude-accounts uninstall  remove shell wiring (keeps your data)
 ```
@@ -91,6 +121,8 @@ claude-accounts uninstall  remove shell wiring (keeps your data)
 
 The picker (`claude`) is the easy path — everything (switch / rename / delete /
 add) lives in the UI. The `claude-*` commands stay for scripting / muscle memory.
+If you named the picker something else at install (e.g. `cc`), use that in place
+of `claude` in the first two rows; the real `claude` stays native.
 
 The TUI engine reads keys in raw mode and draws on stderr; it prints only the
 chosen account's config dir to stdout, which the shell uses to launch Claude.
@@ -116,10 +148,11 @@ On a fresh machine, first `claude` shows just their default account;
 
 | file | role |
 |------|------|
-| `acctinfo.js` | Node engine — interactive UI / render / registry / add / remove |
-| `switcher.ps1` | PowerShell functions (thin) |
-| `switcher.sh` | bash/zsh functions (thin) |
-| `setup.js` | cross-platform installer / manager (`install` · `status` · `uninstall`) |
+| `acctinfo.js` | Node engine — interactive UI / render / registry / usage / add / remove |
+| `switcher.ps1` | PowerShell functions (thin) — binds the picker to your chosen command |
+| `switcher.sh` | bash/zsh functions (thin) — binds the picker to your chosen command |
+| `setup.js` | cross-platform installer / manager (`install` · `config` · `status` · `uninstall`) |
+| `~/.claude-accounts/config.json` | your choices (launch command, plan/budget) — generated, not in repo |
 | `install.ps1` / `install.sh` | one-line launchers → `setup.js` |
 | `package.json` | npm package (`bin: claude-accounts`, `npm pack`) |
 | `LICENSE` | MIT |

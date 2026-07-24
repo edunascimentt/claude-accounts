@@ -1,6 +1,6 @@
 {
   "name": "claude-accounts",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Run multiple Claude Code accounts from one terminal — arrow-key picker, fully isolated logins. By edunascimentt.dev.",
   "bin": {
     "claude-accounts": "setup.js"

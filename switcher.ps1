@@ -3,6 +3,11 @@
 $script:CADir  = Join-Path $HOME '.claude-accounts'
 $script:CAReg  = Join-Path $script:CADir 'profiles.json'
 $script:CAInfo = Join-Path $script:CADir 'acctinfo.js'
+# Which command opens the picker. 'claude' (default) overrides the bare `claude`
+# command; anything else (e.g. 'cc') leaves `claude` native. Set by the installer.
+$CA_CMD = 'claude'
+$script:CACfg = Join-Path $script:CADir 'config.ps1'
+if (Test-Path $script:CACfg) { . $script:CACfg }
 
 function _ca_node { [bool](Get-Command node -ErrorAction SilentlyContinue) }
 
@@ -18,13 +23,20 @@ function _ca_launch([string]$dir, $rest) {
     }
 }
 
-# Bare `claude` -> interactive picker (arrow-key TUI). `claude <args>` -> default account.
-function claude {
-    if ($args.Count -gt 0) { _ca_launch 'DEFAULT' $args; return }
+function _ca_pick {
     if (-not (_ca_node)) { Write-Host '  Node.js required for the account picker. Install: https://nodejs.org' -ForegroundColor Yellow; return }
     $dir = "$(& node $script:CAInfo ui $script:CAReg)".Trim()
     if ($dir) { _ca_launch $dir @() } else { Write-Host "    $([char]27)[38;2;138;138;138mcancelled$([char]27)[0m" }
 }
+
+# Bare command -> picker; command + args -> default account (native claude).
+function _ca_entry {
+    if ($args.Count -gt 0) { _ca_launch 'DEFAULT' $args; return }
+    _ca_pick
+}
+
+# Bind the entry to the configured name. CA_CMD is installer-sanitised.
+Invoke-Expression "function global:$CA_CMD { _ca_entry @args }"
 
 function claude-add {
     param([string]$Name)
@@ -61,4 +73,3 @@ function claude-personal { _ca_launch 'DEFAULT' $args }
 function claude-work { claude-use 'work' @args }
 Set-Alias cpers claude-personal
 Set-Alias cwork claude-work
-

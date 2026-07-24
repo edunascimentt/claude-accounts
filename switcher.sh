@@ -3,6 +3,10 @@
 CA_DIR="$HOME/.claude-accounts"
 CA_REG="$CA_DIR/profiles.json"
 CA_INFO="$CA_DIR/acctinfo.js"
+# Which command opens the picker. "claude" (default) overrides the bare `claude`
+# command; anything else (e.g. "cc") leaves `claude` native. Set by the installer.
+CA_CMD="claude"
+[ -f "$CA_DIR/config.sh" ] && . "$CA_DIR/config.sh"
 
 # Resolve the claude binary (PATH name differs by platform).
 _ca_bin() { command -v claude.exe >/dev/null 2>&1 && echo claude.exe || echo claude; }
@@ -16,14 +20,23 @@ _ca_launch() {
     else ( export CLAUDE_CONFIG_DIR="$dir"; command "$bin" "$@" ); fi
 }
 
-claude() {
-    if [ "$#" -gt 0 ]; then _ca_launch DEFAULT "$@"; return; fi
+_ca_pick() {
     if ! command -v node >/dev/null 2>&1; then
         printf '  Node.js required for the account picker. Install: https://nodejs.org\n'; return
     fi
     local dir; dir="$(node "$CA_INFO" ui "$CA_REG")"
     if [ -n "$dir" ]; then _ca_launch "$dir"; else printf '    \033[38;2;138;138;138mcancelled\033[0m\n'; fi
 }
+
+# Bare command -> picker; command + args -> default account (native claude).
+_ca_entry() {
+    if [ "$#" -gt 0 ]; then _ca_launch DEFAULT "$@"; return; fi
+    _ca_pick
+}
+
+# Bind the entry to the configured name. CA_CMD is installer-sanitised
+# (^[a-z][a-z0-9_-]*$), so this eval is safe.
+eval "${CA_CMD}() { _ca_entry \"\$@\"; }"
 
 claude-add() {
     if ! command -v node >/dev/null 2>&1; then printf '  Node.js required.\n'; return; fi

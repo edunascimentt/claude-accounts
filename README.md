@@ -27,14 +27,13 @@ Interactive picker — arrow keys move, manage accounts in place:
   ╭─────────────────────────────────────────────────────╮
   │  ✻ claude  accounts                                 │
   │                                                     │
-  │ ❯ ● personal  you@gmail.com               ✗ wait    │
-  │      Astro · Personal Org · 97% used · 3m ago       │
-  │   ● work  you@company.com                 ✓ free    │
-  │   ○ client  not logged in                           │
+  │   personal  you@gmail.com              ●●●●●●  100% │
+  │ ❯ work      you@company.com            ○○○○○○    8% │
+  │   client    not logged in                           │
   │   + add account                                     │
   ╰─────────────────────────────────────────────────────╯
     ↑↓ move · ↵ select · r rename · d delete · a add · q quit
-    ✓ free · ⚠ busy · ✗ wait  (usage, last 5h · estimate)
+    usage last 5h · ● free  ● busy  ● wait
     tip: work has the most left
 ```
 
@@ -42,16 +41,16 @@ Interactive picker — arrow keys move, manage accounts in place:
 `a` (or the **+ add account** row) add. Renaming and adding type **inside the
 box** — no separate prompt line. Delete asks `y / n` in the footer.
 
-### Which accounts can I use? — the usage tag
+### Which accounts can I use? — the usage gauge
 
-Every logged-in account shows a plain verdict for the last **5 hours** (Claude's
-rolling limit window):
+Each logged-in account shows a 6-dot gauge and a **% used** of its 5h budget
+(Claude's rolling limit window), coloured like a traffic light:
 
-| tag | meaning |
-|-----|---------|
-| `✓ free` (green) | plenty of headroom — use it |
-| `⚠ busy` (amber) | worked a fair bit — ease up |
-| `✗ wait` (red) | recently maxed — pick another account |
+| colour | % used | meaning |
+|--------|--------|---------|
+| green  | under 50% | plenty of headroom — use it |
+| amber  | 50–85%    | worked a fair bit — ease up |
+| red    | over 85%  | recently maxed — pick another account |
 
 The footer even names the account with the most left. Under the hood it sums
 weighted tokens from that account's own transcripts (`<config-dir>/projects/**/*.jsonl`)

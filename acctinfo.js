@@ -93,21 +93,19 @@ function usageOf(pr) {
 }
 function usageFrac(u) { return Math.max(0, Math.min(1, (u.units || 0) / BUDGET)); }
 function usagePct(u) { return Math.round(usageFrac(u) * 100); }
-// Plain-language verdict — the gauge answers one question: "can I use this now?"
+// Traffic-light level from the 5h load estimate: green plenty / amber busy / red maxed.
 function usageLevel(u) {
   const f = usageFrac(u);
-  if (f < 0.5)  return { word: 'free', mark: '✓', col: GR };  // plenty left
-  if (f < 0.85) return { word: 'busy', mark: '⚠', col: AM };  // going, ease up
-  return { word: 'wait', mark: '✗', col: RD };                // recently maxed, pick another
+  if (f < 0.5)  return { word: 'free', col: GR };  // plenty left
+  if (f < 0.85) return { word: 'busy', col: AM };  // going, ease up
+  return { word: 'wait', col: RD };                // recently maxed, pick another
 }
-function usageBar(u, cells = 6) { const n = Math.round(usageFrac(u) * cells); return '█'.repeat(n) + '░'.repeat(cells - n); }
-function ago(ms) {
-  if (!ms) return '';
-  const d = Date.now() - ms;
-  if (d < 60000) return 'now';
-  const m = Math.round(d / 60000); if (m < 60) return m + 'm ago';
-  const h = Math.round(d / 3600000); if (h < 24) return h + 'h ago';
-  return Math.round(h / 24) + 'd ago';
+// 6-dot gauge, filled by level colour, empties faint. `plain` is the width twin
+// (constant length) used to pad rows; `colored` carries the ANSI.
+function usageGauge(u, cells = 6) {
+  const lv = usageLevel(u);
+  const n = Math.round(usageFrac(u) * cells);
+  return { lv, plain: '●'.repeat(cells), colored: `${lv.col}${'●'.repeat(n)}${FT}${'○'.repeat(cells - n)}${RS}` };
 }
 
 function infoOf(pr) {
@@ -137,11 +135,8 @@ function render(profiles) {
     if (i.loggedIn) {
       const em = trunc(i.email, IN - 4);
       add(`    ${em}`, `    ${DM}${em}${RS}`);
-      const meta = [i.name, i.org, i.plan].filter(Boolean).join(' · ');
-      if (meta) { const mt = trunc(meta, IN - 4); add(`    ${mt}`, `    ${DM}${mt}${RS}`); }
-      const lv = usageLevel(i.usage), bar = usageBar(i.usage);
-      const utxt = `${lv.mark} ${lv.word} · ${usagePct(i.usage)}% used · last 5h`;
-      add(`    ${bar} ${utxt}`, `    ${lv.col}${bar} ${lv.mark} ${lv.word}${RS} ${DM}· ${usagePct(i.usage)}% used · last 5h${RS}`);
+      const g = usageGauge(i.usage), pct = `${usagePct(i.usage)}%`;
+      add(`    ${g.plain} ${pct} used · last 5h`, `    ${g.colored} ${g.lv.col}${pct}${RS} ${DM}used · last 5h${RS}`);
     } else {
       add('    not logged in — /login on launch', `    ${DM}not logged in — /login on launch${RS}`);
     }
@@ -169,15 +164,14 @@ function status(profiles) {
     const i = infoOf(pr);
     const dot = i.loggedIn ? `${GR}●${RS}` : `${DM}○${RS}`;
     const email = i.loggedIn ? i.email : `${DM}(not logged in)${RS}`;
-    let use = ' '.repeat(20);
+    let use = ' '.repeat(11);
     if (i.loggedIn) {
-      const lv = usageLevel(i.usage), bar = usageBar(i.usage);
-      const word = `${lv.mark} ${lv.word} ${usagePct(i.usage)}%`;
-      use = `${lv.col}${bar} ${word}${RS}${' '.repeat(Math.max(0, 13 - width(word)))}`;
+      const g = usageGauge(i.usage), pct = `${usagePct(i.usage)}%`.padStart(4);
+      use = `${g.colored} ${g.lv.col}${pct}${RS}`;
     }
     L.push(`  ${dot} ${WT}${i.label.padEnd(12)}${RS} ${email.padEnd(34)} ${use} ${FT}${i.dir}${RS}`);
   });
-  L.push(`  ${FT}usage over last 5h — ${GR}✓ free${FT} · ${AM}⚠ busy${FT} · ${RD}✗ wait${FT} · local estimate${RS}`);
+  L.push(`  ${FT}usage last 5h — ${GR}green free${FT} · ${AM}amber busy${FT} · ${RD}red wait${FT} · local estimate${RS}`);
   L.push('');
   process.stdout.write(L.join('\n') + '\n');
 }
@@ -241,33 +235,27 @@ function uiMain(regPath) {
     const rows = []; const add = (p, c) => rows.push({ p, c });
     add(' ✻ claude  accounts', ` ${OR}✻${RS} ${WT}claude${RS}  ${DM}accounts${RS}`);
     add('', '');
+    // Shared name column so the emails line up under each other.
+    const nameW = Math.min(16, Math.max(4, ...list.map(p => W(trunc(p.label, 16)))));
     list.forEach((pr, i) => {
       const sel = state.sel === i;
       const ptrP = sel ? '❯ ' : '  ', ptrC = sel ? `${OR}❯${RS} ` : '  ';
-      const dotP = pr.loggedIn ? '●' : '○', dotC = pr.loggedIn ? `${GR}●${RS}` : `${DM}○${RS}`;
+      const name = trunc(pr.label, 16);
+      const pad = ' '.repeat(Math.max(0, nameW - W(name)));
+      const nc = (state.mode === 'delete' && sel) ? RED : (sel ? WT : OFF);
       if (state.mode === 'rename' && sel) {
         const b = state.buffer;
-        add(`${ptrP}${dotP} ${b} `, `${ptrC}${dotC} ${OFF}${b}${RS}${WT}▌${RS}`);
+        add(`${ptrP}${b} `, `${ptrC}${OFF}${b}${RS}${WT}▌${RS}`);
       } else if (pr.loggedIn) {
-        const lv = usageLevel(pr.usage);
-        const tag = `${lv.mark} ${lv.word}`;              // ✓ free · ⚠ busy · ✗ wait
-        const label = trunc(pr.label, 18);
-        const email = trunc(pr.email, IN - 27 - 8);       // reserve room for the tag
-        const nc = (state.mode === 'delete' && sel) ? RED : (sel ? WT : OFF);
-        const leftP = `${ptrP}${dotP} ${label}  ${email}`;
-        const gap = Math.max(1, IN - W(leftP) - W(tag));
-        add(`${leftP}${' '.repeat(gap)}${tag}`,
-            `${ptrC}${dotC} ${nc}${label}${RS}  ${DM}${email}${RS}${' '.repeat(gap)}${lv.col}${tag}${RS}`);
-        if (sel && state.mode === 'list') {
-          const parts = [pr.name, pr.org, pr.plan].filter(Boolean);
-          parts.push(`${usagePct(pr.usage)}% used · ${ago(pr.usage.last) || 'idle'}`);
-          const meta = trunc(parts.join(' · '), IN - 6);
-          add(`     ${meta}`, `     ${DM}${meta}${RS}`);
-        }
+        const g = usageGauge(pr.usage), pct = `${usagePct(pr.usage)}%`.padStart(4);
+        const email = trunc(pr.email, IN - 2 - nameW - 2 - 12 - 1);
+        const leftP = `${ptrP}${name}${pad}  ${email}`;
+        const rightP = `${g.plain}  ${pct}`;              // gauge(6) + 2 + pct(4) = 12
+        const gap = Math.max(1, IN - W(leftP) - W(rightP));
+        add(`${leftP}${' '.repeat(gap)}${rightP}`,
+            `${ptrC}${nc}${name}${RS}${pad}  ${DM}${email}${RS}${' '.repeat(gap)}${g.colored}  ${g.lv.col}${pct}${RS}`);
       } else {
-        const label = trunc(pr.label, 18);
-        const nc = sel ? WT : OFF;
-        add(`${ptrP}${dotP} ${label}  not logged in`, `${ptrC}${dotC} ${nc}${label}${RS}  ${DM}not logged in${RS}`);
+        add(`${ptrP}${name}${pad}  not logged in`, `${ptrC}${nc}${name}${RS}${pad}  ${DM}not logged in${RS}`);
       }
     });
     const sel = state.sel === list.length;
@@ -293,7 +281,7 @@ function uiMain(regPath) {
     else hint = `${DM}↵ save · esc cancel${RS}`;
     out.push(`    ${hint}`);
     if (state.mode === 'list') {
-      out.push(`    ${GR}✓ free${FT} · ${AM}⚠ busy${FT} · ${RD}✗ wait${FT}  (usage, last 5h · estimate)${RS}`);
+      out.push(`    ${DM}usage last 5h ·${RS} ${GR}●${DM} free  ${AM}●${DM} busy  ${RD}●${DM} wait${RS}`);
       const li = reg.profiles.map(infoOf).filter(p => p.loggedIn);
       if (li.length > 1) {
         const best = li.reduce((a, b) => usageFrac(a.usage) <= usageFrac(b.usage) ? a : b);

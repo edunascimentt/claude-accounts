@@ -27,85 +27,76 @@ function readReg(p) {
 }
 function writeReg(p, reg) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(reg, null, 2)); }
 function jsonPath(pr) { return pr.dir === 'DEFAULT' ? path.join(HOME, '.claude.json') : path.join(pr.dir, '.claude.json'); }
-function account(pr) { try { return JSON.parse(fs.readFileSync(jsonPath(pr), 'utf8')).oauthAccount || {}; } catch (_) { return {}; } }
-
-// ── usage estimate ──────────────────────────────────────────────
-// Claude subscription limits reset on a rolling 5h window. The true remaining
-// quota isn't exposed locally, so we ESTIMATE recent load per account by summing
-// weighted tokens from that account's own transcripts (<configdir>/projects/**/*.jsonl)
-// over the last 5h. Opus counts ~5×, cache reads ~0.1× (they're cheap). This is a
-// local activity proxy — a rested/busy signal — not the real rate-limit meter.
-const WINDOW_MS = 5 * 60 * 60 * 1000;
-const AM = '\x1b[38;2;209;154;90m';  // amber
-const RD = '\x1b[38;2;224;88;75m';   // red
-// 5h "budget" of weighted tokens = the 100% mark on the gauge. The installer sets
-// it from your plan (config.json). Falls back to a middle value. Tweak if levels feel off.
-function loadBudget() {
-  try { const c = JSON.parse(fs.readFileSync(path.join(HOME, '.claude-accounts', 'config.json'), 'utf8')); if (c.budget > 0) return c.budget; } catch (_) {}
-  return 30e6;
-}
-const BUDGET = loadBudget();
-
-function modelWeight(m) { m = (m || '').toLowerCase(); if (m.includes('opus')) return 5; if (m.includes('haiku')) return 0.2; return 1; }
-function lineUnits(o) {
-  const u = o.message && o.message.usage; if (!u) return 0;
-  const its = Array.isArray(u.iterations) && u.iterations.length ? u.iterations : [u];
-  let t = 0;
-  for (const it of its) t += (it.input_tokens || 0) + (it.cache_creation_input_tokens || 0) + (it.output_tokens || 0) + 0.1 * (it.cache_read_input_tokens || 0);
-  return t * modelWeight(o.message.model);
-}
-function computeUsage(pr) {
-  const base = pr.dir === 'DEFAULT' ? path.join(HOME, '.claude') : pr.dir;
-  const proj = path.join(base, 'projects');
-  const since = Date.now() - WINDOW_MS;
-  let units = 0, last = 0, sessions;
-  try { sessions = fs.readdirSync(proj, { withFileTypes: true }); } catch (_) { return { units: 0, last: 0 }; }
-  for (const s of sessions) {
-    if (!s.isDirectory()) continue;
-    const sd = path.join(proj, s.name);
-    let files; try { files = fs.readdirSync(sd); } catch (_) { continue; }
-    for (const fn of files) {
-      if (!fn.endsWith('.jsonl')) continue;
-      const fp = path.join(sd, fn);
-      let st; try { st = fs.statSync(fp); } catch (_) { continue; }
-      if (st.mtimeMs > last) last = st.mtimeMs;
-      if (st.mtimeMs < since) continue;              // whole file predates the window
-      let txt; try { txt = fs.readFileSync(fp, 'utf8'); } catch (_) { continue; }
-      for (const line of txt.split('\n')) {
-        if (line.indexOf('"usage"') === -1) continue;
-        let o; try { o = JSON.parse(line); } catch (_) { continue; }
-        const t = o.timestamp ? Date.parse(o.timestamp) : 0;
-        if (!t || t < since) continue;
-        units += lineUnits(o);
-      }
-    }
-  }
-  return { units, last };
-}
-// Redraws (every keypress) re-run infoOf for all profiles; cache the disk scan.
-const _uCache = new Map();
-function usageOf(pr) {
-  const hit = _uCache.get(pr.dir), now = Date.now();
-  if (hit && now - hit.t < 10000) return hit.v;
-  const v = computeUsage(pr);
-  _uCache.set(pr.dir, { t: now, v });
+// Cache the parsed .claude.json per account — redraws re-read it for every profile.
+const _cjCache = new Map();
+function claudeJson(pr) {
+  const jp = jsonPath(pr);
+  const hit = _cjCache.get(jp), now = Date.now();
+  if (hit && now - hit.t < 4000) return hit.v;
+  let v = {}; try { v = JSON.parse(fs.readFileSync(jp, 'utf8')); } catch (_) {}
+  _cjCache.set(jp, { t: now, v });
   return v;
 }
-function usageFrac(u) { return Math.max(0, Math.min(1, (u.units || 0) / BUDGET)); }
-function usagePct(u) { return Math.round(usageFrac(u) * 100); }
-// Traffic-light level from the 5h load estimate: green plenty / amber busy / red maxed.
-function usageLevel(u) {
-  const f = usageFrac(u);
-  if (f < 0.5)  return { word: 'free', col: GR };  // plenty left
-  if (f < 0.85) return { word: 'busy', col: AM };  // going, ease up
-  return { word: 'wait', col: RD };                // recently maxed, pick another
+function account(pr) { return claudeJson(pr).oauthAccount || {}; }
+
+const AM = '\x1b[38;2;209;154;90m';  // amber
+const RD = '\x1b[38;2;224;88;75m';   // red
+
+// ── settings (config.json) — shared with the installer + the in-picker menu ──
+const CFG_DIR = path.join(HOME, '.claude-accounts');
+const CFG_PATH = path.join(CFG_DIR, 'config.json');
+function loadConfig() { try { return JSON.parse(fs.readFileSync(CFG_PATH, 'utf8')) || {}; } catch (_) { return {}; } }
+function saveConfig(cfg) {
+  try {
+    fs.mkdirSync(CFG_DIR, { recursive: true });
+    fs.writeFileSync(CFG_PATH, JSON.stringify(cfg, null, 2) + '\n');
+    fs.writeFileSync(path.join(CFG_DIR, 'config.sh'), `# generated by claude-accounts\nCA_CMD='${cfg.command || 'claude'}'\n`);
+    fs.writeFileSync(path.join(CFG_DIR, 'config.ps1'), `# generated by claude-accounts\n$CA_CMD = '${cfg.command || 'claude'}'\n`);
+  } catch (_) {}
 }
-// 6-dot gauge, filled by level colour, empties faint. `plain` is the width twin
-// (constant length) used to pad rows; `colored` carries the ANSI.
+const CONFIG = loadConfig();
+if (!CONFIG.command) CONFIG.command = 'claude';
+if (!CONFIG.window) CONFIG.window = '5h';
+
+// ── usage: the REAL server-side utilization Claude caches locally ────────────
+// Claude Code writes cachedUsageUtilization into each account's .claude.json:
+//   utilization.five_hour / seven_day = { utilization: 0-100, resets_at }.
+// We read that number directly. If the cached window has already reset
+// (resets_at is in the past) the figure is stale, so we report it as unknown
+// ("—") rather than showing a wrong percentage.
+function windowUsage(w) {
+  if (!w || w.utilization == null) return { pct: null, valid: false, resetsAt: null };
+  const resetsAt = w.resets_at ? Date.parse(w.resets_at) : null;
+  if (resetsAt && resetsAt <= Date.now()) return { pct: null, valid: false, resetsAt, expired: true };
+  return { pct: w.utilization, valid: true, resetsAt };
+}
+function usageOf(pr) {
+  const u = (claudeJson(pr).cachedUsageUtilization || {}).utilization || {};
+  const five = windowUsage(u.five_hour), seven = windowUsage(u.seven_day);
+  const shown = CONFIG.window === '7d' ? seven : five;
+  return { ...shown, five, seven };
+}
+function usageLevel(pct) {
+  if (pct == null) return { word: '—', col: DM };
+  if (pct < 50) return { word: 'free', col: GR };
+  if (pct < 85) return { word: 'busy', col: AM };
+  return { word: 'wait', col: RD };
+}
+// 6-dot gauge from the real percentage. Unknown -> faint dots, no fill.
 function usageGauge(u, cells = 6) {
-  const lv = usageLevel(u);
-  const n = Math.round(usageFrac(u) * cells);
+  if (u.pct == null) return { lv: usageLevel(null), plain: '·'.repeat(cells), colored: `${FT}${'·'.repeat(cells)}${RS}` };
+  const lv = usageLevel(u.pct), n = Math.round(u.pct / 100 * cells);
   return { lv, plain: '●'.repeat(cells), colored: `${lv.col}${'●'.repeat(n)}${FT}${'○'.repeat(cells - n)}${RS}` };
+}
+function pctText(u) { return u.pct == null ? '—' : `${u.pct}%`; }
+function windowLabel() { return CONFIG.window === '7d' ? '7-day' : '5-hour'; }
+function resetsIn(ms) {
+  if (!ms) return '';
+  const d = ms - Date.now();
+  if (d <= 0) return 'now';
+  const m = Math.round(d / 60000); if (m < 60) return `in ${m}m`;
+  const h = Math.round(d / 3600000); if (h < 48) return `in ${h}h`;
+  return `in ${Math.round(h / 24)}d`;
 }
 
 function infoOf(pr) {
@@ -113,7 +104,6 @@ function infoOf(pr) {
   return {
     key: pr.key, label: pr.label || pr.key, dir: pr.dir,
     loggedIn: !!a.emailAddress, email: a.emailAddress || '',
-    name: a.displayName || '', org: a.organizationName || '',
     plan: a.seatTier || a.userRateLimitTier || '',
     usage: usageOf(pr)
   };
@@ -135,8 +125,8 @@ function render(profiles) {
     if (i.loggedIn) {
       const em = trunc(i.email, IN - 4);
       add(`    ${em}`, `    ${DM}${em}${RS}`);
-      const g = usageGauge(i.usage), pct = `${usagePct(i.usage)}%`;
-      add(`    ${g.plain} ${pct} used · last 5h`, `    ${g.colored} ${g.lv.col}${pct}${RS} ${DM}used · last 5h${RS}`);
+      const g = usageGauge(i.usage), pct = pctText(i.usage);
+      add(`    ${g.plain} ${pct} used · ${windowLabel()}`, `    ${g.colored} ${g.lv.col}${pct}${RS} ${DM}used · ${windowLabel()}${RS}`);
     } else {
       add('    not logged in — /login on launch', `    ${DM}not logged in — /login on launch${RS}`);
     }
@@ -166,12 +156,12 @@ function status(profiles) {
     const email = i.loggedIn ? i.email : `${DM}(not logged in)${RS}`;
     let use = ' '.repeat(11);
     if (i.loggedIn) {
-      const g = usageGauge(i.usage), pct = `${usagePct(i.usage)}%`.padStart(4);
+      const g = usageGauge(i.usage), pct = pctText(i.usage).padStart(4);
       use = `${g.colored} ${g.lv.col}${pct}${RS}`;
     }
     L.push(`  ${dot} ${WT}${i.label.padEnd(12)}${RS} ${email.padEnd(34)} ${use} ${FT}${i.dir}${RS}`);
   });
-  L.push(`  ${FT}usage last 5h — ${GR}green free${FT} · ${AM}amber busy${FT} · ${RD}red wait${FT} · local estimate${RS}`);
+  L.push(`  ${FT}${windowLabel()} usage — live from Claude · ${GR}green${FT}/${AM}amber${FT}/${RD}red${FT} · — = no recent reading${RS}`);
   L.push('');
   process.stdout.write(L.join('\n') + '\n');
 }
@@ -226,11 +216,35 @@ function uiMain(regPath) {
   const OFF = '\x1b[38;2;236;231;221m', RED = '\x1b[38;2;224;88;75m';
   const W = (s) => [...s].length;
   let reg = readReg(regPath);
-  const state = { sel: 0, mode: 'list', buffer: '', msg: '' };
+  const state = { sel: 0, setSel: 0, mode: 'list', buffer: '', msg: '' };
   let lastLines = 0;
   const err = (s) => process.stderr.write(s);
 
+  const SETTINGS = ['launch command', 'usage window', '← back'];
+
+  function buildSettingsRows() {
+    const rows = []; const add = (p, c) => rows.push({ p, c });
+    add(' ✻ claude  settings', ` ${OR}✻${RS} ${WT}claude${RS}  ${DM}settings${RS}`);
+    add('', '');
+    const vals = [CONFIG.command, windowLabel(), null];
+    SETTINGS.forEach((label, i) => {
+      const sel = state.setSel === i;
+      const ptrP = sel ? '❯ ' : '  ', ptrC = sel ? `${OR}❯${RS} ` : '  ';
+      if (state.mode === 'setcmd' && i === 0) {
+        const b = state.buffer;
+        add(`${ptrP}${'launch command'.padEnd(16)}${b} `, `${ptrC}${WT}${'launch command'.padEnd(16)}${RS}${OFF}${b}${RS}${WT}▌${RS}`);
+      } else if (vals[i] === null) {
+        add(`${ptrP}${label}`, `${ptrC}${sel ? WT : DM}${label}${RS}`);
+      } else {
+        const nc = sel ? WT : OFF, lab = label.padEnd(16);
+        add(`${ptrP}${lab}${vals[i]}`, `${ptrC}${nc}${lab}${RS}${OFF}${vals[i]}${RS}`);
+      }
+    });
+    return rows;
+  }
+
   function buildRows() {
+    if (state.mode === 'settings' || state.mode === 'setcmd') return buildSettingsRows();
     const list = reg.profiles.map(infoOf);
     const rows = []; const add = (p, c) => rows.push({ p, c });
     add(' ✻ claude  accounts', ` ${OR}✻${RS} ${WT}claude${RS}  ${DM}accounts${RS}`);
@@ -247,7 +261,7 @@ function uiMain(regPath) {
         const b = state.buffer;
         add(`${ptrP}${b} `, `${ptrC}${OFF}${b}${RS}${WT}▌${RS}`);
       } else if (pr.loggedIn) {
-        const g = usageGauge(pr.usage), pct = `${usagePct(pr.usage)}%`.padStart(4);
+        const g = usageGauge(pr.usage), pct = pctText(pr.usage).padStart(4);
         const email = trunc(pr.email, IN - 2 - nameW - 2 - 12 - 1);
         const leftP = `${ptrP}${name}${pad}  ${email}`;
         const rightP = `${g.plain}  ${pct}`;              // gauge(6) + 2 + pct(4) = 12
@@ -258,14 +272,17 @@ function uiMain(regPath) {
         add(`${ptrP}${name}${pad}  not logged in`, `${ptrC}${nc}${name}${RS}${pad}  ${DM}not logged in${RS}`);
       }
     });
-    const sel = state.sel === list.length;
-    const ptrP = sel ? '❯ ' : '  ', ptrC = sel ? `${OR}❯${RS} ` : '  ';
-    if (state.mode === 'add' && sel) {
+    const aSel = state.sel === list.length;
+    const aP = aSel ? '❯ ' : '  ', aC = aSel ? `${OR}❯${RS} ` : '  ';
+    if (state.mode === 'add' && aSel) {
       const b = state.buffer;
-      add(`${ptrP}+ ${b} `, `${ptrC}${OR}+${RS} ${OFF}${b}${RS}${WT}▌${RS}`);
+      add(`${aP}+ ${b} `, `${aC}${OR}+${RS} ${OFF}${b}${RS}${WT}▌${RS}`);
     } else {
-      add(`${ptrP}+ add account`, `${ptrC}${OR}+${RS} ${sel ? OFF : DM}add account${RS}`);
+      add(`${aP}+ add account`, `${aC}${OR}+${RS} ${aSel ? OFF : DM}add account${RS}`);
     }
+    const gSel = state.sel === list.length + 1;
+    const gP = gSel ? '❯ ' : '  ', gC = gSel ? `${OR}❯${RS} ` : '  ';
+    add(`${gP}⚙ settings`, `${gC}${OR}⚙${RS} ${gSel ? OFF : DM}settings${RS}`);
     return rows;
   }
 
@@ -276,16 +293,21 @@ function uiMain(regPath) {
     for (const r of rows) { const pad = Math.max(0, IN - W(r.p)); out.push(`  ${OR}│${RS} ${r.c}${' '.repeat(pad)} ${OR}│${RS}`); }
     out.push(`  ${OR}╰${bar}╯${RS}`);
     let hint;
-    if (state.mode === 'list') hint = `${DM}↑↓ move · ↵ select · r rename · d delete · a add · q quit${RS}`;
+    if (state.mode === 'list') hint = `${DM}↑↓ move · ↵ select · r rename · d delete · a add · s settings · q quit${RS}`;
     else if (state.mode === 'delete') { const nm = (reg.profiles[state.sel] || {}).label || ''; hint = `${RED}remove "${nm}"?${RS} ${DM}y / n${RS}`; }
+    else if (state.mode === 'settings') hint = `${DM}↑↓ move · ↵ change · esc back${RS}`;
+    else if (state.mode === 'setcmd') hint = `${DM}type a name (blank = claude) · ↵ save · esc cancel${RS}`;
     else hint = `${DM}↵ save · esc cancel${RS}`;
     out.push(`    ${hint}`);
     if (state.mode === 'list') {
-      out.push(`    ${DM}usage last 5h ·${RS} ${GR}●${DM} free  ${AM}●${DM} busy  ${RD}●${DM} wait${RS}`);
-      const li = reg.profiles.map(infoOf).filter(p => p.loggedIn);
-      if (li.length > 1) {
-        const best = li.reduce((a, b) => usageFrac(a.usage) <= usageFrac(b.usage) ? a : b);
-        out.push(`    ${DM}tip: ${GR}${trunc(best.label, 20)}${DM} has the most left${RS}`);
+      out.push(`    ${DM}${windowLabel()} usage ·${RS} ${GR}●${DM} free  ${AM}●${DM} busy  ${RD}●${DM} wait  ${FT}· live from Claude${RS}`);
+      const cur = state.sel < reg.profiles.length ? infoOf(reg.profiles[state.sel]) : null;
+      if (cur && cur.loggedIn) {
+        const u = cur.usage;
+        const d = u.valid
+          ? `${u.pct}% used · resets ${resetsIn(u.resetsAt)}${u.seven && u.seven.valid ? ` · week ${u.seven.pct}%` : ''}`
+          : `no recent reading — open it to refresh`;
+        out.push(`    ${DM}${trunc(cur.label, 16)} · ${d}${RS}`);
       }
     }
     if (state.msg) out.push(`    ${DM}${state.msg}${RS}`);
@@ -307,16 +329,42 @@ function uiMain(regPath) {
     if (key === '\x03') return quit();               // ctrl-c
     const list = reg.profiles.map(infoOf);
     if (state.mode === 'list') {
+      // rows: [accounts…, +add (list.length), ⚙settings (list.length+1)]
       if (key === '\x1b[A' || key === 'k') state.sel = Math.max(0, state.sel - 1);
-      else if (key === '\x1b[B' || key === 'j') state.sel = Math.min(list.length, state.sel + 1);
-      else if (key === '\r' || key === '\n') { if (state.sel < list.length) return launch(list[state.sel]); state.mode = 'add'; state.buffer = ''; }
+      else if (key === '\x1b[B' || key === 'j') state.sel = Math.min(list.length + 1, state.sel + 1);
+      else if (key === '\r' || key === '\n') {
+        if (state.sel < list.length) return launch(list[state.sel]);
+        if (state.sel === list.length) { state.mode = 'add'; state.buffer = ''; }
+        else { state.mode = 'settings'; state.setSel = 0; }
+      }
       else if (key === 'r') { if (state.sel < list.length) { state.mode = 'rename'; state.buffer = reg.profiles[state.sel].label; } }
       else if (key === 'd') { if (state.sel < list.length) { if (reg.profiles[state.sel].dir === 'DEFAULT') state.msg = 'default account can’t be removed'; else state.mode = 'delete'; } }
       else if (key === 'a') { state.mode = 'add'; state.buffer = ''; state.sel = list.length; }
+      else if (key === 's') { state.mode = 'settings'; state.setSel = 0; }
       else if (key === 'q' || key === '\x1b') return quit();
     } else if (state.mode === 'delete') {
       if (key === 'y' || key === 'Y') { removeProfile(regPath, reg.profiles[state.sel].key); reg = readReg(regPath); state.sel = Math.min(state.sel, reg.profiles.length); }
       state.mode = 'list';
+    } else if (state.mode === 'settings') {
+      if (key === '\x1b[A' || key === 'k') state.setSel = Math.max(0, state.setSel - 1);
+      else if (key === '\x1b[B' || key === 'j') state.setSel = Math.min(2, state.setSel + 1);
+      else if (key === '\r' || key === '\n') {
+        if (state.setSel === 0) { state.mode = 'setcmd'; state.buffer = CONFIG.command; }
+        else if (state.setSel === 1) { CONFIG.window = CONFIG.window === '7d' ? '5h' : '7d'; saveConfig(CONFIG); state.msg = `usage window: ${windowLabel()}`; }
+        else state.mode = 'list';
+      }
+      else if (key === 'q' || key === '\x1b') state.mode = 'list';
+    } else if (state.mode === 'setcmd') {
+      if (key === '\r' || key === '\n') {
+        let v = (state.buffer || '').trim().toLowerCase();
+        if (v === '') v = 'claude';
+        if (/^[a-z][a-z0-9_-]*$/.test(v)) { CONFIG.command = v; CONFIG.overrideClaude = v === 'claude'; saveConfig(CONFIG); state.msg = v === 'claude' ? 'launch command: claude (overrides claude)' : `launch command: ${v} · open a new terminal`; }
+        else state.msg = 'invalid name — use a-z, 0-9, - or _';
+        state.mode = 'settings';
+      }
+      else if (key === '\x1b') state.mode = 'settings';
+      else if (key === '\x7f' || key === '\b') state.buffer = state.buffer.slice(0, -1);
+      else if (!key.startsWith('\x1b') && key >= ' ') state.buffer += key;
     } else { // rename | add  (typing inside the box)
       if (key === '\r' || key === '\n') {
         const val = state.buffer.trim();
@@ -345,7 +393,11 @@ switch (cmd) {
   case 'list':   process.stdout.write(readReg(a1).profiles.map(p => p.dir).join('\n')); break;
   case 'dir': { const p = readReg(a1).profiles.find(x => x.key === a2); process.stdout.write(p ? p.dir : ''); break; }
   case 'status': status(readReg(a1).profiles); break;
-  case 'usage':  process.stdout.write(JSON.stringify(readReg(a1).profiles.map(infoOf).map(i => ({ key: i.key, label: i.label, loggedIn: i.loggedIn, units5h: Math.round(i.usage.units), lastActive: i.usage.last ? new Date(i.usage.last).toISOString() : null })), null, 2) + '\n'); break;
+  case 'usage':  process.stdout.write(JSON.stringify(readReg(a1).profiles.map(infoOf).map(i => ({
+                   key: i.key, label: i.label, loggedIn: i.loggedIn,
+                   fiveHourPct: i.usage.five.pct, fiveHourResetsAt: i.usage.five.resetsAt ? new Date(i.usage.five.resetsAt).toISOString() : null,
+                   sevenDayPct: i.usage.seven.pct, sevenDayResetsAt: i.usage.seven.resetsAt ? new Date(i.usage.seven.resetsAt).toISOString() : null
+                 })), null, 2) + '\n'); break;
   case 'add':    process.stdout.write(createProfile(a1, a2, a3 || HOME)); break;
   case 'remove': process.stdout.write(removeProfile(a1, a2)); break;
   case 'ui':     uiMain(a1); break;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // claude-accounts — cross-platform installer / manager.
 //   claude-accounts            (or `install`)  install + wire shells
-//   claude-accounts config                     settings menu (command / plan / re-wire / uninstall)
+//   claude-accounts config                     settings menu (command / window / re-wire / uninstall)
 //   claude-accounts status                     show installed accounts
 //   claude-accounts uninstall [--purge]        remove the switcher (--purge also deletes account dirs)
 // Wired by npm `bin`, by install.ps1/install.sh, or run directly with node.
@@ -33,11 +33,9 @@ function copyEngine() {
 }
 
 // ── config (interactive) ────────────────────────────────────────
-// Plan -> 5h "budget" of weighted tokens = the 100% mark on the usage gauge.
-// Rough presets; the gauge is a load estimate, so exact numbers aren't critical.
-const PLANS = { '1': { plan: 'pro', budget: 12e6 }, '2': { plan: 'max5', budget: 60e6 }, '3': { plan: 'max20', budget: 240e6 } };
-const PLAN_LABEL = { pro: 'Pro', max5: 'Max 5×', max20: 'Max 20×', custom: 'Custom', default: 'unset' };
-const planText = (cfg) => `${PLAN_LABEL[cfg.plan] || cfg.plan} · ${Math.round((cfg.budget || 0) / 1e6)}M tokens / 5h`;
+// The usage gauge shows Claude's real server-side utilization (read from each
+// account's .claude.json). The only display choice is which limit window to show.
+const windowLabel = (cfg) => (cfg.window === '7d' ? '7-day' : '5-hour');
 const CFG = path.join(DST, 'config.json');
 
 function ask(q, def) {
@@ -70,23 +68,18 @@ async function editCommand(cur) {
   return 'claude';
 }
 
-async function editPlan(cur) {
+async function editWindow(cur) {
   cur = cur || {};
-  const dp = ({ pro: '1', max5: '2', max20: '3', custom: '4' })[cur.plan] || '1';
-  const p = await ask(`    Your Claude plan?  ${DIM}1) Pro   2) Max 5×   3) Max 20×   4) Custom${RS}  ${DIM}[${dp}]${RS} `, dp);
-  if (p === '4') {
-    const dM = String(Math.round((cur.budget || 30e6) / 1e6));
-    const m = await ask(`    Custom 5h token budget, in millions? ${DIM}[${dM}]${RS} `, dM);
-    return { plan: 'custom', budget: Math.round(Math.max(1, parseFloat(m) || parseFloat(dM)) * 1e6) };
-  }
-  return PLANS[p] || PLANS['1'];
+  const d = cur.window === '7d' ? '2' : '1';
+  const w = await ask(`    Usage limit to show?  ${DIM}1) 5-hour   2) 7-day${RS}  ${DIM}[${d}]${RS} `, d);
+  return w === '2' ? '7d' : '5h';
 }
 
 async function configFlow(cur) {
   console.log(`  ${OFF}Options${RS} ${DIM}(press Enter for the default)${RS}`);
   const command = await editCommand(cur);
-  const { plan, budget } = await editPlan(cur);
-  return { command, overrideClaude: command === 'claude', plan, budget };
+  const window = await editWindow(cur);
+  return { command, overrideClaude: command === 'claude', window };
 }
 
 function buildRegistry() {
@@ -167,9 +160,9 @@ async function install() {
   // Prompt when interactive; keep existing config on silent re-runs (npx), else default.
   let cfg = readConfig();
   if (process.stdin.isTTY) cfg = await configFlow(cfg);
-  else if (!cfg) cfg = { command: 'claude', overrideClaude: true, plan: 'default', budget: 30e6 };
+  else if (!cfg) cfg = { command: 'claude', overrideClaude: true, window: '5h' };
   writeConfig(cfg);
-  console.log(`  ${GR}✓${RS} options saved     ${DIM}launch command: ${OFF}${cfg.command}${DIM} · plan: ${cfg.plan}${RS}`);
+  console.log(`  ${GR}✓${RS} options saved     ${DIM}launch command: ${OFF}${cfg.command}${DIM} · usage: ${windowLabel(cfg)}${RS}`);
 
   const r = buildRegistry();
   if (r.created) console.log(`  ${GR}✓${RS} registry created  ${DIM}${r.count} account${r.count > 1 ? 's' : ''}: ${r.keys.join(', ')}${RS}`);
@@ -191,12 +184,12 @@ async function configMenu() {
   banner();
   if (!fs.existsSync(path.join(DST, 'acctinfo.js'))) { console.log(`  ${YEL}not installed${RS} — run  ${OFF}claude-accounts${RS}\n`); return; }
   if (!process.stdin.isTTY) { status(); return; }   // a menu needs a terminal
-  let cfg = readConfig() || { command: 'claude', overrideClaude: true, plan: 'default', budget: 30e6 };
+  let cfg = readConfig() || { command: 'claude', overrideClaude: true, window: '5h' };
   for (;;) {
     console.log(`  ${OFF}Settings${RS}  ${FT}${DST}${RS}`);
     console.log('');
     console.log(`    ${OR}1${RS}  launch command   ${OFF}${cfg.command}${RS} ${DIM}${cfg.overrideClaude === false ? '· claude stays native' : '· overrides claude'}${RS}`);
-    console.log(`    ${OR}2${RS}  plan / budget    ${OFF}${planText(cfg)}${RS}`);
+    console.log(`    ${OR}2${RS}  usage window     ${OFF}${windowLabel(cfg)}${RS} ${DIM}· real limit shown${RS}`);
     console.log(`    ${OR}3${RS}  re-wire shells   ${DIM}· repair rc files${RS}`);
     console.log(`    ${OR}4${RS}  uninstall        ${DIM}· remove the switcher from this system${RS}`);
     console.log(`    ${OR}0${RS}  save & exit`);
@@ -204,7 +197,7 @@ async function configMenu() {
     const c = await ask(`  choose ${DIM}[0-4]${RS} `, '0');
     console.log('');
     if (c === '1') { cfg.command = await editCommand(cfg); cfg.overrideClaude = cfg.command === 'claude'; writeConfig(cfg); console.log(`  ${GR}✓${RS} saved\n`); }
-    else if (c === '2') { const r = await editPlan(cfg); cfg.plan = r.plan; cfg.budget = r.budget; writeConfig(cfg); console.log(`  ${GR}✓${RS} saved\n`); }
+    else if (c === '2') { cfg.window = await editWindow(cfg); writeConfig(cfg); console.log(`  ${GR}✓${RS} saved\n`); }
     else if (c === '3') { for (const f of wireShells()) console.log(`  ${GR}✓${RS} wired  ${FT}${f}${RS}`); console.log(''); }
     else if (c === '4') { await uninstall(); return; }
     else { console.log(`  ${DIM}reload your shell (new terminal) for changes to take effect.${RS}\n`); return; }
@@ -268,7 +261,7 @@ function status() {
   const reg = path.join(DST, 'profiles.json');
   if (!fs.existsSync(reg)) { console.log(`  ${YEL}not installed${RS} — run  ${OFF}claude-accounts${RS}\n`); return; }
   const cfg = readConfig();
-  if (cfg) console.log(`  ${DIM}launch command: ${OFF}${cfg.command}${DIM} · plan: ${cfg.plan}${RS}\n`);
+  if (cfg) console.log(`  ${DIM}launch command: ${OFF}${cfg.command}${DIM} · usage: ${windowLabel(cfg)}${RS}\n`);
   const { profiles } = JSON.parse(fs.readFileSync(reg, 'utf8'));
   console.log(`  ${profiles.length} account${profiles.length > 1 ? 's' : ''}:`);
   for (const p of profiles) console.log(`    ${OR}•${RS} ${OFF}${p.label}${RS}  ${FT}${p.dir}${RS}`);

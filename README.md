@@ -27,40 +27,40 @@ Interactive picker — arrow keys move, manage accounts in place:
   ╭─────────────────────────────────────────────────────╮
   │  ✻ claude  accounts                                 │
   │                                                     │
-  │   personal  you@gmail.com              ●●●●●●  100% │
-  │ ❯ work      you@company.com            ○○○○○○    8% │
+  │   personal  you@gmail.com              ······     — │
+  │ ❯ work      you@company.com            ●●●●○○   66% │
   │   client    not logged in                           │
   │   + add account                                     │
+  │   ⚙ settings                                        │
   ╰─────────────────────────────────────────────────────╯
-    ↑↓ move · ↵ select · r rename · d delete · a add · q quit
-    usage last 5h · ● free  ● busy  ● wait
-    tip: work has the most left
+    ↑↓ move · ↵ select · r rename · d delete · a add · s settings · q quit
+    5-hour usage · ● free  ● busy  ● wait  · live from Claude
+    work · 66% used · resets in 2h · week 17%
 ```
 
 `↑↓`/`j``k` move · `↵` launch the selected account · `r` rename · `d` delete ·
-`a` (or the **+ add account** row) add. Renaming and adding type **inside the
-box** — no separate prompt line. Delete asks `y / n` in the footer.
+`a` (or the **+ add account** row) add · `s` (or the **⚙ settings** row) open
+settings. Renaming and adding type **inside the box**. Delete asks `y / n`.
 
 ### Which accounts can I use? — the usage gauge
 
-Each logged-in account shows a 6-dot gauge and a **% used** of its 5h budget
-(Claude's rolling limit window), coloured like a traffic light:
+Each logged-in account shows a 6-dot gauge and a **% used** — the **real**
+utilization Claude reports for that account, read straight from its
+`.claude.json` (`cachedUsageUtilization`). No estimation, no guessing:
 
 | colour | % used | meaning |
 |--------|--------|---------|
 | green  | under 50% | plenty of headroom — use it |
 | amber  | 50–85%    | worked a fair bit — ease up |
-| red    | over 85%  | recently maxed — pick another account |
+| red    | over 85%  | near the limit — pick another account |
+| `—` (grey) | no recent reading | that account's cached figure has expired; open it once to refresh |
 
-The footer even names the account with the most left. Under the hood it sums
-weighted tokens from that account's own transcripts (`<config-dir>/projects/**/*.jsonl`)
-— Opus counts ~5×, cache reads ~0.1× — over the last 5h, against a budget matched
-to your plan (chosen at install).
+The footer shows the selected account's reset time and weekly figure. Switch
+between the **5-hour** and **7-day** limit in settings (`s`). `node acctinfo.js
+usage <registry>` prints the raw numbers as JSON.
 
-It's a *rested-vs-busy signal, not the real quota meter* — Anthropic doesn't
-expose remaining quota locally. If the levels feel off, re-run `claude-accounts
-config` and pick a different plan (or edit `budget` in `~/.claude-accounts/config.json`).
-`node acctinfo.js usage <registry>` prints the raw numbers as JSON.
+> Note: the figure is Claude's own cached number, refreshed while you use an
+> account — so an account you haven't opened lately reads `—` until you next run it.
 
 ## Install
 
@@ -93,26 +93,27 @@ The installer asks two quick things (Enter accepts the default):
 
 - **Make the picker your default `claude` command?** `Y` overrides bare `claude`;
   `n` lets you name it instead (e.g. `cc`) and leaves the real `claude` untouched.
-- **Your plan** (Pro / Max 5× / Max 20×) — sets the usage-tag budget.
+- **Usage window** — show the **5-hour** or **7-day** limit in the gauge.
 
 Open a new terminal (or `. $PROFILE` / `source ~/.bashrc`).
 
 ### Manager commands
 ```
 claude-accounts              install / re-wire
-claude-accounts config       settings menu — command · plan · re-wire · uninstall
+claude-accounts config       settings menu — command · window · re-wire · uninstall
 claude-accounts status       list installed accounts
 claude-accounts uninstall    remove the switcher (unwire + delete engine)
 claude-accounts uninstall --purge   …and also delete every isolated account dir
 ```
 
-`config` opens a small menu:
+The same settings live **inside the picker** too — press `s` (or pick the
+**⚙ settings** row). Or use the CLI menu:
 
 ```
   Settings  ~/.claude-accounts
 
     1  launch command   claude · overrides claude
-    2  plan / budget    Max 20× · 240M tokens / 5h
+    2  usage window     5-hour · real limit shown
     3  re-wire shells   · repair rc files
     4  uninstall        · remove the switcher from this system
     0  save & exit
@@ -127,7 +128,7 @@ real logins + history, so they're kept unless you confirm (or pass `--purge`).
 
 | command | does |
 |---------|------|
-| `claude` | open the interactive picker (↑↓ nav, in-box rename/add/delete) |
+| `claude` | open the interactive picker (↑↓ nav, in-box rename/add/delete, `s` settings) |
 | `claude <args>` | passthrough to your default account (`claude -p …` etc. unchanged) |
 | `claude-add [name]` | create a new isolated account from the shell, then log in |
 | `claude-acct` | list all accounts + who's signed in |

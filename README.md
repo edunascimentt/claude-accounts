@@ -99,11 +99,29 @@ Open a new terminal (or `. $PROFILE` / `source ~/.bashrc`).
 
 ### Manager commands
 ```
-claude-accounts            install / re-wire
-claude-accounts config     change the launch command or plan
-claude-accounts status     list installed accounts
-claude-accounts uninstall  remove shell wiring (keeps your data)
+claude-accounts              install / re-wire
+claude-accounts config       settings menu — command · plan · re-wire · uninstall
+claude-accounts status       list installed accounts
+claude-accounts uninstall    remove the switcher (unwire + delete engine)
+claude-accounts uninstall --purge   …and also delete every isolated account dir
 ```
+
+`config` opens a small menu:
+
+```
+  Settings  ~/.claude-accounts
+
+    1  launch command   claude · overrides claude
+    2  plan / budget    Max 20× · 240M tokens / 5h
+    3  re-wire shells   · repair rc files
+    4  uninstall        · remove the switcher from this system
+    0  save & exit
+```
+
+**Uninstall** always unwires your shells and deletes `~/.claude-accounts`
+(engine + registry + config). Your default `~/.claude` is never touched. It then
+asks before deleting the isolated `~/.claude-<name>` account dirs — those hold
+real logins + history, so they're kept unless you confirm (or pass `--purge`).
 
 ## Use
 

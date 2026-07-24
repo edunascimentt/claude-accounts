@@ -18,14 +18,30 @@ const DST = path.join(HOME, '.claude-accounts');
 const OR = '\x1b[38;2;217;119;87m', DIM = '\x1b[38;2;138;138;138m', OFF = '\x1b[97m',
       GR = '\x1b[38;2;126;186;120m', FT = '\x1b[38;2;82;80;76m', YEL = '\x1b[38;2;224;179;65m', RS = '\x1b[0m';
 
+// ── little UI kit (matches the picker's boxed look) ─────────────
+const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
+const visW = (s) => [...strip(s)].length;
+const tilde = (p) => p.replace(HOME, '~');
+function box(lines, pad = 2) {
+  const w = Math.max(0, ...lines.map(visW));
+  const bar = '─'.repeat(w + pad * 2);
+  const out = [`  ${OR}╭${bar}╮${RS}`];
+  for (const l of lines) out.push(`  ${OR}│${RS}${' '.repeat(pad)}${l}${' '.repeat(w - visW(l))}${' '.repeat(pad)}${OR}│${RS}`);
+  out.push(`  ${OR}╰${bar}╯${RS}`);
+  return out.join('\n');
+}
+function step(label, detail, ok = true) {
+  const mark = ok ? `${GR}✓${RS}` : `${YEL}!${RS}`;
+  return `    ${mark}  ${OFF}${label}${RS}${' '.repeat(Math.max(1, 12 - label.length))}${detail ? `${DIM}${detail}${RS}` : ''}`;
+}
+
 // setup.js ships into the install dir too, so the in-picker settings can hand
 // off `wire` / `uninstall` to it without duplicating that logic in acctinfo.js.
 const ENGINE = ['acctinfo.js', 'switcher.ps1', 'switcher.sh', 'setup.js'];
 
 function banner() {
   console.log('');
-  console.log(`  ${OR}✻${RS} ${OFF}claude-accounts${RS}`);
-  console.log(`  ${DIM}multiple Claude Code accounts, one terminal${RS}   ${FT}edunascimentt.dev${RS}`);
+  console.log(`  ${OR}✻${RS}  ${OFF}claude-accounts${RS}  ${FT}· multiple Claude Code accounts, one terminal${RS}`);
   console.log('');
 }
 
@@ -78,9 +94,11 @@ async function editWindow(cur) {
 }
 
 async function configFlow(cur) {
-  console.log(`  ${OFF}Options${RS} ${DIM}(press Enter for the default)${RS}`);
+  console.log(`  ${OFF}Setup${RS}  ${FT}· Enter accepts the default${RS}`);
+  console.log('');
   const command = await editCommand(cur);
   const window = await editWindow(cur);
+  console.log('');
   return { command, overrideClaude: command === 'claude', window };
 }
 
@@ -157,28 +175,32 @@ function accountDirs() {
 async function install() {
   banner();
   copyEngine();
-  console.log(`  ${GR}✓${RS} engine installed  ${FT}${DST}${RS}`);
 
   // Prompt when interactive; keep existing config on silent re-runs (npx), else default.
   let cfg = readConfig();
   if (process.stdin.isTTY) cfg = await configFlow(cfg);
   else if (!cfg) cfg = { command: 'claude', overrideClaude: true, window: '5h' };
   writeConfig(cfg);
-  console.log(`  ${GR}✓${RS} options saved     ${DIM}launch command: ${OFF}${cfg.command}${DIM} · usage: ${windowLabel(cfg)}${RS}`);
-
   const r = buildRegistry();
-  if (r.created) console.log(`  ${GR}✓${RS} registry created  ${DIM}${r.count} account${r.count > 1 ? 's' : ''}: ${r.keys.join(', ')}${RS}`);
-  else console.log(`  ${DIM}·${RS} registry kept     ${FT}${r.reg}${RS}`);
+  const patched = wireShells();
 
-  for (const f of wireShells()) console.log(`  ${GR}✓${RS} shell wired       ${FT}${f}${RS}`);
+  console.log(`  ${OFF}Installed${RS}`);
+  console.log(step('engine', tilde(DST)));
+  console.log(step('options', `${cfg.command} · ${windowLabel(cfg)} usage`));
+  console.log(step('registry', r.created ? `${r.count} account${r.count > 1 ? 's' : ''} — ${r.keys.join(', ')}` : 'kept existing'));
+  patched.forEach((f, i) => console.log(step(i === 0 ? 'shell' : '', tilde(f))));
+  console.log('');
 
   const c = cfg.command;
-  console.log('');
-  console.log(`  ${OFF}Done.${RS} Open a ${OFF}new terminal${RS} (or reload your shell), then:`);
-  console.log(`    ${OFF}${c}${RS}${' '.repeat(Math.max(1, 16 - c.length))}${DIM}pick an account · ↑↓ move · r rename · d delete · a add${RS}`);
-  console.log(`    ${OFF}claude-add work${RS}   ${DIM}add an account from the shell${RS}`);
-  console.log(`    ${OFF}claude-acct${RS}       ${DIM}list accounts + usage${RS}`);
-  if (c !== 'claude') console.log(`    ${DIM}your normal ${OFF}claude${DIM} command is left untouched.${RS}`);
+  const lines = [
+    `${OFF}Done${RS} ${DIM}— open a new terminal, then:${RS}`,
+    '',
+    `${OR}${c.padEnd(13)}${RS}${DIM}pick an account${RS}`,
+    `${OR}${'claude-add'.padEnd(13)}${RS}${DIM}add an account${RS}`,
+    `${OR}${'claude-acct'.padEnd(13)}${RS}${DIM}list accounts + usage${RS}`,
+  ];
+  if (c !== 'claude') lines.push('', `${FT}your normal 'claude' command stays untouched${RS}`);
+  console.log(box(lines));
   console.log('');
 }
 

@@ -67,14 +67,15 @@ if (!CONFIG.window) CONFIG.window = '5h';
 function windowUsage(w) {
   if (!w || w.utilization == null) return { pct: null, valid: false, resetsAt: null };
   const resetsAt = w.resets_at ? Date.parse(w.resets_at) : null;
-  if (resetsAt && resetsAt <= Date.now()) return { pct: null, valid: false, resetsAt, expired: true };
-  return { pct: w.utilization, valid: true, resetsAt };
+  const expired = !!(resetsAt && resetsAt <= Date.now());   // window already reset -> figure is stale
+  return { pct: expired ? null : w.utilization, valid: !expired, resetsAt, expired };
 }
 function usageOf(pr) {
-  const u = (claudeJson(pr).cachedUsageUtilization || {}).utilization || {};
+  const cu = claudeJson(pr).cachedUsageUtilization || {};
+  const u = cu.utilization || {};
   const five = windowUsage(u.five_hour), seven = windowUsage(u.seven_day);
   const shown = CONFIG.window === '7d' ? seven : five;
-  return { ...shown, five, seven };
+  return { ...shown, five, seven, fetchedAt: cu.fetchedAtMs || null, hasData: !!(u.five_hour || u.seven_day) };
 }
 function usageLevel(pct) {
   if (pct == null) return { word: '—', col: DM };
@@ -97,6 +98,14 @@ function resetsIn(ms) {
   const m = Math.round(d / 60000); if (m < 60) return `in ${m}m`;
   const h = Math.round(d / 3600000); if (h < 48) return `in ${h}h`;
   return `in ${Math.round(h / 24)}d`;
+}
+function agoText(ms) {
+  if (!ms) return 'a while ago';
+  const d = Date.now() - ms;
+  if (d < 60000) return 'just now';
+  const m = Math.round(d / 60000); if (m < 60) return `${m}m ago`;
+  const h = Math.round(d / 3600000); if (h < 48) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
 }
 
 function infoOf(pr) {
@@ -161,7 +170,7 @@ function status(profiles) {
     }
     L.push(`  ${dot} ${WT}${i.label.padEnd(12)}${RS} ${email.padEnd(34)} ${use} ${FT}${i.dir}${RS}`);
   });
-  L.push(`  ${FT}${windowLabel()} usage — live from Claude · ${GR}green${FT}/${AM}amber${FT}/${RD}red${FT} · — = no recent reading${RS}`);
+  L.push(`  ${FT}${windowLabel()} usage — Claude's own count · ${GR}green${FT}/${AM}amber${FT}/${RD}red${FT} · — = expired, refreshed on a fresh start${RS}`);
   L.push('');
   process.stdout.write(L.join('\n') + '\n');
 }
@@ -309,13 +318,14 @@ function uiMain(regPath) {
     else hint = `${DM}↵ save · esc cancel${RS}`;
     out.push(`    ${hint}`);
     if (state.mode === 'list') {
-      out.push(`    ${DM}${windowLabel()} usage ·${RS} ${GR}●${DM} free  ${AM}●${DM} busy  ${RD}●${DM} wait  ${FT}· live from Claude${RS}`);
+      out.push(`    ${DM}${windowLabel()} usage ·${RS} ${GR}●${DM} free  ${AM}●${DM} busy  ${RD}●${DM} wait  ${FT}· Claude's own count${RS}`);
       const cur = state.sel < reg.profiles.length ? infoOf(reg.profiles[state.sel]) : null;
       if (cur && cur.loggedIn) {
         const u = cur.usage;
-        const d = u.valid
-          ? `${u.pct}% used · resets ${resetsIn(u.resetsAt)}${u.seven && u.seven.valid ? ` · week ${u.seven.pct}%` : ''}`
-          : `no recent reading — open it to refresh`;
+        let d;
+        if (u.valid) d = `${u.pct}% used · read ${agoText(u.fetchedAt)} · resets ${resetsIn(u.resetsAt)}${u.seven && u.seven.valid ? ` · week ${u.seven.pct}%` : ''}`;
+        else if (u.hasData) d = `last read ${agoText(u.fetchedAt)}, now expired — Claude refreshes it on a fresh start`;
+        else d = `no reading yet — Claude fills this in as you use the account`;
         out.push(`    ${DM}${trunc(cur.label, 16)} · ${d}${RS}`);
       }
     }

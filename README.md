@@ -53,14 +53,21 @@ utilization Claude reports for that account, read straight from its
 | green  | under 50% | plenty of headroom — use it |
 | amber  | 50–85%    | worked a fair bit — ease up |
 | red    | over 85%  | near the limit — pick another account |
-| `—` (grey) | no recent reading | that account's cached figure has expired; open it once to refresh |
+| `—` (grey) | expired / none | Claude's cached figure is for a window that already reset |
 
-The footer shows the selected account's reset time and weekly figure. Switch
-between the **5-hour** and **7-day** limit in settings (`s`). `node acctinfo.js
-usage <registry>` prints the raw numbers as JSON.
+The footer shows how fresh the number is, plus reset time and the weekly figure
+(`Natasha · 66% used · read 46m ago · resets in 1h · week 17%`). Switch between
+the **5-hour** and **7-day** limit in settings (`s`). `node acctinfo.js usage
+<registry>` prints the raw numbers as JSON.
 
-> Note: the figure is Claude's own cached number, refreshed while you use an
-> account — so an account you haven't opened lately reads `—` until you next run it.
+> **Where the number comes from — and why it can be stale.** This figure is
+> **Claude's own**, cached in each account's `.claude.json` — we just read it, no
+> estimating and no network calls. Claude refreshes that cache on its own schedule
+> (typically when an account starts a fresh session), *not* on every message. So an
+> account in a long-running session, or one you haven't opened in a while, can read
+> `—` (its cached window has reset) until Claude next refetches it. There's no way
+> for an outside tool to force that refresh — the picker always shows the freshest
+> value Claude has written.
 
 ## Install
 

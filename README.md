@@ -73,7 +73,13 @@ the **5-hour** and **7-day** limit in settings (`s`). `node acctinfo.js usage
 
 Needs **Node.js** (the whole thing runs on it). Pick whichever is easiest:
 
-**A — straight from GitHub** (one command, any OS)
+**A — Homebrew** (macOS / Linux) — pulls in Node automatically
+```bash
+brew install edunascimentt/tap/claude-accounts
+claude-accounts                # one-time: install engine + wire your shell
+```
+
+**B — straight from GitHub** (one command, any OS)
 ```bash
 npx github:edunascimentt/claude-accounts
 # or keep the manager command around:
@@ -82,7 +88,7 @@ claude-accounts                # install + wire shells
 ```
 (If published to npm, `npx claude-accounts` / `npm i -g claude-accounts` also work.)
 
-**B — from the folder / a sent tarball** (no npm registry needed)
+**C — from the folder / a sent tarball** (no npm registry needed)
 ```bash
 # someone sent you claude-accounts-1.1.0.tgz:
 npm install -g ./claude-accounts-1.1.0.tgz && claude-accounts

@@ -1,0 +1,108 @@
+# memory-os
+
+Two-tier persistent memory for [Claude Code](https://claude.com/claude-code), split by
+**who is allowed to read it**.
+
+|  | **Global tier** | **Project tier** |
+|---|---|---|
+| where | `~/.memory-os/memory/` | `<repo>/.claude/_memory/` |
+| scope | you, everywhere | one repo |
+| audience | private — you only | shared — the whole team |
+| travels by | your machine (never committed) | the repo's own git |
+| holds | who you are, how you work, your accounts | how this codebase works |
+
+Claude reads both at the start of a session and answers like it already knows the context.
+Because the project tier is committed, your teammates get the same memory when they clone —
+without ever seeing anything personal about you.
+
+## Install
+
+```bash
+git clone https://github.com/edunascimentt/memory-os.git ~/.memory-os
+~/.memory-os/install.sh
+```
+
+That seeds your private `memory/`, puts the `memory-os` command on your PATH, and links the
+store into every Claude account config dir it finds. Re-run it any time — it's idempotent
+and never overwrites memory you've already written.
+
+Then say who you are:
+
+```bash
+$EDITOR ~/.memory-os/memory/me.md
+```
+
+## Add it to a project
+
+```bash
+cd <repo>
+memory-os init
+```
+
+Creates `.claude/_memory/` from the templates and appends a pointer block to the repo's
+`CLAUDE.md` so every session picks it up. Existing files are never overwritten. Fill in
+`project.md` first — it orients every other answer about that repo. Commit it like any
+other file; your teammates just clone and have it.
+
+## Before you share a repo
+
+```bash
+memory-os check
+```
+
+Greps the shared tier for emails, absolute home paths, and credential-shaped strings.
+It catches patterns, not judgment — org IDs, dashboard URLs and client names still need
+your eyes on `facts.md` and `people.md`.
+
+## Commands
+
+| | |
+|---|---|
+| `memory-os init [dir]` | add the shared project tier to a repo |
+| `memory-os check [dir]` | scan the project tier for personal data |
+| `memory-os link` | symlink the store into every Claude account config dir |
+| `memory-os status` | store location, linked accounts, this repo's tier |
+| `memory-os update` | `git pull` the system files — never touches your memory |
+
+## Multiple accounts
+
+If you run Claude Code from more than one account (different logins, one person),
+each account gets its own `CLAUDE_CONFIG_DIR` and would otherwise get its own amnesia.
+memory-os lives outside all of them at `~/.memory-os/` and is symlinked into each, so
+every account reads and writes **one** memory and treats you as **one** person.
+
+Added an account since installing? `memory-os link`.
+
+Account-specific facts — which login, which plan — go in `memory/accounts.md`, never in
+`me.md`, and never in a project tier.
+
+## Layout
+
+```
+~/.memory-os/
+├── CLAUDE.md              the spec Claude reads
+├── install.sh
+├── bin/memory-os
+├── templates/
+│   ├── global/            scaffold for the private tier
+│   └── project/           scaffold for the shared tier + the CLAUDE.md pointer
+└── memory/                YOUR private global memory — gitignored, never pushed
+```
+
+The `memory/` directory is in `.gitignore`. Cloning this repo gives you the system, not
+somebody's memories. If you want your private tier backed up, put it in a **separate
+private** repo — don't un-ignore it here.
+
+## Uninstall
+
+```bash
+rm ~/.local/bin/memory-os
+rm ~/.claude*/memory-os          # symlinks only
+rm -rf ~/.memory-os              # this deletes your global memory too
+```
+
+Project tiers live inside their own repos and are unaffected.
+
+## License
+
+MIT

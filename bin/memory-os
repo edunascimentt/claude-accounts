@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# memory-os — two-tier memory for Claude Code.
+# Global tier = private, yours. Project tier = committed, shared with the team.
+set -euo pipefail
+
+# --- resolve our own location, following symlinks (we get linked into ~/.local/bin) ---
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  src="$(readlink "$src")"
+  [ "${src#/}" = "$src" ] && src="$dir/$src"
+done
+ROOT="$(cd -P "$(dirname "$src")/.." && pwd)"
+
+TPL_PROJECT="$ROOT/templates/project"
+TPL_GLOBAL="$ROOT/templates/global"
+STORE="$ROOT/memory"
+
+PROJECT_FILES="_index.md project.md focus.md facts.md decisions.md people.md"
+
+bold() { printf '\033[1m%s\033[0m\n' "$1"; }
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
+warn() { printf '  \033[33m!\033[0m %s\n' "$1"; }
+bad()  { printf '  \033[31m✗\033[0m %s\n' "$1"; }
+
+# ---------------------------------------------------------------- init
+cmd_init() {
+  local target="${1:-.}"
+  [ -d "$target" ] || { echo "not a directory: $target" >&2; exit 1; }
+  target="$(cd "$target" && pwd)"
+
+  bold "memory-os init → $target"
+  git -C "$target" rev-parse --git-dir >/dev/null 2>&1 \
+    || warn "not a git repo — the project tier is meant to be committed"
+
+  mkdir -p "$target/.claude/_memory"
+  local created=0 kept=0 f
+  for f in $PROJECT_FILES; do
+    if [ -e "$target/.claude/_memory/$f" ]; then kept=$((kept+1))
+    else cp "$TPL_PROJECT/$f" "$target/.claude/_memory/$f"; created=$((created+1)); fi
+  done
+  ok "$created file(s) created, $kept left untouched in .claude/_memory/"
+
+  if [ -f "$target/CLAUDE.md" ] && grep -q "memory-os" "$target/CLAUDE.md"; then
+    ok "CLAUDE.md already points at memory-os"
+  else
+    [ -f "$target/CLAUDE.md" ] && printf '\n' >> "$target/CLAUDE.md"
+    cat "$TPL_PROJECT/POINTER.md" >> "$target/CLAUDE.md"
+    ok "pointer block appended to CLAUDE.md"
+  fi
+
+  echo
+  echo "Next: fill .claude/_memory/project.md — it orients every other answer."
+  echo "Keep it shareable: no personal emails, no /Users/<you>/ paths, no logins."
+}
+
+# ---------------------------------------------------------------- check
+cmd_check() {
+  local target="${1:-.}"
+  target="$(cd "$target" && pwd)"
+  local mem="$target/.claude/_memory"
+  [ -d "$mem" ] || { echo "no project tier at $mem" >&2; exit 1; }
+
+  bold "memory-os check → $mem"
+  echo "Scanning the SHARED tier for things a coworker shouldn't read."
+  echo
+  local hits=0
+
+  scan() { # label, grep-flags, pattern
+    local label="$1" flags="$2" pat="$3" out
+    out="$(grep -rn $flags -- "$pat" "$mem" 2>/dev/null || true)"
+    if [ -n "$out" ]; then
+      bad "$label"
+      printf '%s\n' "$out" | sed "s|^$mem/|      |" | cut -c1-160
+      echo
+      hits=$((hits+1))
+    fi
+  }
+
+  scan "email addresses"        "-E"  '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+  scan "absolute home paths"    "-E"  '(/Users/|/home/)[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\'
+  scan "credential-shaped keys" "-E"  '(sk-[A-Za-z0-9]{10}|gh[pousr]_[A-Za-z0-9]{10}|github_pat_|xox[baprs]-|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[A-Za-z0-9_-]{25})'
+  scan "secret-ish assignments" "-iE" '(password|passwd|secret|api[_-]?key|access[_-]?token)[[:space:]]*[:=][[:space:]]*[^[:space:]]'
+
+  if [ "$hits" -eq 0 ]; then
+    ok "clean — nothing personal or credential-shaped found"
+    echo
+    echo "Judgment still required: org/team IDs, dashboard URLs and client names"
+    echo "don't match a pattern. Skim facts.md and people.md before sharing."
+  else
+    echo "$hits categor(y|ies) flagged. Not every hit is a leak — a public business"
+    echo "address or a publishable key is fine. Move what isn't to the global tier."
+    return 1
+  fi
+}
+
+# ---------------------------------------------------------------- link
+cmd_link() {
+  bold "memory-os link"
+  local d n linked=0
+  for d in "$HOME"/.claude "$HOME"/.claude-*; do
+    [ -d "$d" ] || continue                       # skips ~/.claude.json
+    n="$(basename "$d")"
+    [ "$n" = ".claude-accounts" ] && continue     # the CLI's registry, not a config dir
+    if [ -d "$d/memory-os" ] && [ ! -L "$d/memory-os" ]; then
+      warn "$n/memory-os is a real directory — left alone, move it aside first"
+      continue
+    fi
+    ln -sfn "$ROOT" "$d/memory-os"
+    ok "$n/memory-os → $ROOT"
+    linked=$((linked+1))
+  done
+  [ "$linked" -eq 0 ] && warn "no Claude config dirs found under $HOME"
+  return 0
+}
+
+# ---------------------------------------------------------------- status
+cmd_status() {
+  bold "memory-os status"
+  echo "store:  $ROOT"
+  if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "remote: $(git -C "$ROOT" remote get-url origin 2>/dev/null || echo 'none')"
+  fi
+  echo
+  echo "global tier (private):"
+  if [ -d "$STORE" ]; then
+    local f
+    for f in "$STORE"/_index.md "$STORE"/me.md "$STORE"/preferences.md \
+             "$STORE"/accounts.md "$STORE"/journal/log.md; do
+      [ -f "$f" ] && ok "${f#$STORE/}" || bad "${f#$STORE/} missing"
+    done
+  else
+    bad "no memory/ yet — run install.sh"
+  fi
+  echo
+  echo "accounts seeing this store:"
+  local d n
+  for d in "$HOME"/.claude "$HOME"/.claude-*; do
+    [ -d "$d" ] || continue
+    n="$(basename "$d")"
+    [ "$n" = ".claude-accounts" ] && continue
+    if [ "$(readlink "$d/memory-os" 2>/dev/null)" = "$ROOT" ]; then ok "$n"
+    else bad "$n — not linked, run: memory-os link"; fi
+  done
+  echo
+  echo "this directory:"
+  if [ -d ".claude/_memory" ]; then ok "project tier present ($(ls .claude/_memory | wc -l | tr -d ' ') files)"
+  else warn "no project tier — run: memory-os init"; fi
+}
+
+# ---------------------------------------------------------------- update
+cmd_update() {
+  bold "memory-os update"
+  git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || { echo "not a git clone" >&2; exit 1; }
+  git -C "$ROOT" pull --ff-only
+  ok "system files updated — your memory/ was not touched (it is gitignored)"
+}
+
+usage() {
+  cat <<'EOF'
+memory-os — two-tier memory for Claude Code
+
+  memory-os init [dir]    add the shared project tier to a repo (default: .)
+  memory-os check [dir]   scan the project tier for personal data before sharing
+  memory-os link          symlink the store into every Claude account config dir
+  memory-os status        store location, linked accounts, this repo's tier
+  memory-os update        git pull the system files (never touches your memory)
+
+Global tier  ~/.memory-os/memory/      private, never committed
+Project tier <repo>/.claude/_memory/   committed, read by the whole team
+EOF
+}
+
+case "${1:-}" in
+  init)   shift; cmd_init "$@" ;;
+  check)  shift; cmd_check "$@" ;;
+  link)   shift; cmd_link "$@" ;;
+  status) shift; cmd_status "$@" ;;
+  update) shift; cmd_update "$@" ;;
+  ""|-h|--help|help) usage ;;
+  *) echo "unknown command: $1" >&2; echo >&2; usage >&2; exit 1 ;;
+esac

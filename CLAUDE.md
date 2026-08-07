@@ -63,6 +63,13 @@ Example: "deployed to Vercel under the owner's team (team ID in global `accounts
 
 Run `memory-os check` before sharing a repo — it greps the project tier for exactly these.
 
+### Onboarding a teammate
+
+`init` commits `.claude/memory-os-check.sh` plus a `SessionStart` hook that runs it. On a
+machine without memory-os it prints the install command and injects context saying only the
+project tier exists here — so don't go looking for `~/.memory-os/memory/` files that aren't
+there. It blocks nothing and installs nothing. Silent once memory-os is present.
+
 ## On every session
 
 1. Silently read GLOBAL: `me.md` + `preferences.md`, skim `journal/log.md`.
@@ -110,7 +117,8 @@ The user switches accounts with his own `claude-accounts` CLI, which exports
 
 ## Commands
 
-- `memory-os init` — add the project tier to the repo in the current directory.
+- `memory-os init` — add the project tier to the repo in the current directory
+  (`--no-hook` skips the session-start install notice).
 - `memory-os check` — scan a project tier for personal data before sharing.
 - `memory-os link` — (re)symlink the store into every Claude account config dir.
 - `memory-os status` — where the store is, which accounts see it, what this repo has.

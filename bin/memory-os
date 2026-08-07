@@ -25,7 +25,14 @@ bad()  { printf '  \033[31m✗\033[0m %s\n' "$1"; }
 
 # ---------------------------------------------------------------- init
 cmd_init() {
-  local target="${1:-.}"
+  local target="." hook=1 a
+  for a in "$@"; do
+    case "$a" in
+      --no-hook) hook=0 ;;
+      -*) echo "unknown flag: $a" >&2; exit 1 ;;
+      *) target="$a" ;;
+    esac
+  done
   [ -d "$target" ] || { echo "not a directory: $target" >&2; exit 1; }
   target="$(cd "$target" && pwd)"
 
@@ -49,9 +56,50 @@ cmd_init() {
     ok "pointer block appended to CLAUDE.md"
   fi
 
+  [ "$hook" -eq 1 ] && install_hook "$target"
+
   echo
   echo "Next: fill .claude/_memory/project.md — it orients every other answer."
   echo "Keep it shareable: no personal emails, no /Users/<you>/ paths, no logins."
+}
+
+# Committed SessionStart hook: greets a contributor whose machine has no memory-os.
+install_hook() {
+  local target="$1"
+  cp "$TPL_PROJECT/memory-os-check.sh" "$target/.claude/memory-os-check.sh"
+  chmod +x "$target/.claude/memory-os-check.sh"
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    warn "python3 not found — merge $TPL_PROJECT/settings.hooks.json into"
+    warn ".claude/settings.json by hand to enable the session-start notice"
+    return 0
+  fi
+
+  python3 - "$target/.claude/settings.json" "$TPL_PROJECT/settings.hooks.json" <<'PY'
+import json, os, sys
+dst, frag = sys.argv[1], sys.argv[2]
+new = json.load(open(frag))["hooks"]["SessionStart"][0]
+
+cfg = {}
+if os.path.exists(dst):
+    try:
+        cfg = json.load(open(dst))
+    except json.JSONDecodeError:
+        print("  ! .claude/settings.json is not valid JSON — left alone, hook NOT added")
+        raise SystemExit(0)
+
+entries = cfg.setdefault("hooks", {}).setdefault("SessionStart", [])
+if any("memory-os-check" in h.get("command", "")
+       for e in entries for h in e.get("hooks", [])):
+    print("  \033[32m✓\033[0m SessionStart hook already present")
+    raise SystemExit(0)
+
+entries.append(new)
+with open(dst, "w") as f:
+    json.dump(cfg, f, indent=2)
+    f.write("\n")
+print("  \033[32m✓\033[0m SessionStart hook added to .claude/settings.json")
+PY
 }
 
 # ---------------------------------------------------------------- check
@@ -165,6 +213,7 @@ usage() {
 memory-os — two-tier memory for Claude Code
 
   memory-os init [dir]    add the shared project tier to a repo (default: .)
+                          --no-hook skips the session-start install notice
   memory-os check [dir]   scan the project tier for personal data before sharing
   memory-os link          symlink the store into every Claude account config dir
   memory-os status        store location, linked accounts, this repo's tier

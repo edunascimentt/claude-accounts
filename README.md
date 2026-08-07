@@ -44,6 +44,22 @@ Creates `.claude/_memory/` from the templates and appends a pointer block to the
 `project.md` first — it orients every other answer about that repo. Commit it like any
 other file; your teammates just clone and have it.
 
+## When a teammate opens the repo
+
+`init` also commits a `SessionStart` hook. When someone clones the repo and starts a
+Claude Code session, it checks whether *their* machine has memory-os and, if it doesn't,
+prints a short notice with the install command — and tells Claude that only the project
+tier exists here, so it doesn't go hunting for a global tier that isn't there.
+
+Nothing is blocked and nothing is installed for them; the project memory works on its own.
+Once they install, the notice stops appearing.
+
+The check lives in `.claude/memory-os-check.sh` — about 30 lines that test for a file and
+print a message. Worth knowing: a committed hook is code that runs on your teammates'
+machines at session start, so keep that file readable and review it in PRs like any other
+script. To opt out, run `memory-os init --no-hook`, or delete the script plus the
+`SessionStart` entry in `.claude/settings.json`.
+
 ## Before you share a repo
 
 ```bash
@@ -58,7 +74,7 @@ your eyes on `facts.md` and `people.md`.
 
 | | |
 |---|---|
-| `memory-os init [dir]` | add the shared project tier to a repo |
+| `memory-os init [dir]` | add the shared project tier to a repo (`--no-hook` to skip the notice) |
 | `memory-os check [dir]` | scan the project tier for personal data |
 | `memory-os link` | symlink the store into every Claude account config dir |
 | `memory-os status` | store location, linked accounts, this repo's tier |

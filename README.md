@@ -76,9 +76,12 @@ your eyes on `facts.md` and `people.md`.
 |---|---|
 | `memory-os init [dir]` | add the shared project tier to a repo (`--no-hook` to skip the notice) |
 | `memory-os check [dir]` | scan the project tier for personal data |
+| `memory-os accounts` | list your Claude accounts, sync `memory/accounts.md` |
 | `memory-os link` | symlink the store into every Claude account config dir |
-| `memory-os status` | store location, linked accounts, this repo's tier |
+| `memory-os wire-accounts` | add the SessionStart hook to every account's settings |
+| `memory-os status` | store location, active account, linked accounts, this repo's tier |
 | `memory-os update` | `git pull` the system files — never touches your memory |
+| `memory-os session` | hook payload — self-heals the link, points the model at memory |
 
 ## Multiple accounts
 
@@ -87,7 +90,28 @@ each account gets its own `CLAUDE_CONFIG_DIR` and would otherwise get its own am
 memory-os lives outside all of them at `~/.memory-os/` and is symlinked into each, so
 every account reads and writes **one** memory and treats you as **one** person.
 
-Added an account since installing? `memory-os link`.
+It integrates with [claude-accounts](https://github.com/edunascimentt/claude-accounts),
+which switches accounts by exporting `CLAUDE_CONFIG_DIR`:
+
+- **The registry is the source of truth.** `link`, `status` and `accounts` read
+  `~/.claude-accounts/profiles.json` and report drift both ways — a profile whose directory
+  is gone, a directory nobody registered. Without claude-accounts it falls back to globbing
+  `~/.claude*`, so memory-os still works standalone.
+- **`memory-os accounts`** lists your accounts, marks the active one, and regenerates the
+  registry table in `memory/accounts.md`. The `login` and `purpose` columns you fill by hand
+  survive every sync.
+- **New accounts wire themselves.** `install.sh` adds a `SessionStart` hook to each account's
+  `settings.json`, and `claude-add` copies `settings.json` into every account it creates — so
+  a new account inherits the hook, and its first session self-heals its own symlink. Nothing
+  to remember after adding an account.
+- **The hook also carries the memory pointer.** claude-accounts deliberately does *not* copy
+  `CLAUDE.md` into a new account (it would drag your personal instructions along), so a fresh
+  account has nothing telling Claude where your memory lives. The hook injects that as session
+  context instead: where the global tier is, which account is active, and that every account
+  is the same person.
+
+Run `memory-os wire-accounts` to (re)install the hook, `memory-os link` to (re)create the
+symlinks. Both are idempotent.
 
 Account-specific facts — which login, which plan — go in `memory/accounts.md`, never in
 `me.md`, and never in a project tier.

@@ -92,7 +92,14 @@ The user switches accounts with his own `claude-accounts` CLI, which exports
   Don't rely on it for anything durable — put durable facts in memory-os.
 - Account-scoped facts (logins, which plan, integrations wired on only one) go in
   `accounts.md`, tagged with the account key. Never in `me.md` / `preferences.md`.
-- New account: create the profile, then run `memory-os link` to symlink it in.
+- New accounts need no action. Each account's `settings.json` carries a `SessionStart` hook
+  running `memory-os session`, and `claude-add` copies `settings.json` into accounts it
+  creates — so a new account inherits the hook and self-heals its symlink on first use.
+  That hook is also what injects the memory pointer, since claude-accounts deliberately
+  does not copy `CLAUDE.md` into a new account.
+- `memory-os accounts` regenerates the registry table in `accounts.md` from
+  `~/.claude-accounts/profiles.json`, preserving the hand-written login/purpose columns,
+  and reports drift in both directions.
 
 ## Routing — where a new fact goes
 

@@ -32,7 +32,14 @@ bold "accounts"
 "$ROOT/bin/memory-os" link | tail -n +2
 echo
 
-# 3. the CLI on PATH
+# 3. wire each account's SessionStart hook so memory follows you across logins.
+#    claude-accounts copies settings.json into new accounts, so this propagates itself.
+bold "account hooks"
+"$ROOT/bin/memory-os" accounts >/dev/null 2>&1 || true
+"$ROOT/bin/memory-os" wire-accounts
+echo
+
+# 4. the CLI on PATH
 bold "cli"
 mkdir -p "$BIN_DIR"
 ln -sfn "$ROOT/bin/memory-os" "$BIN_DIR/memory-os"

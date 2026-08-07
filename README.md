@@ -79,6 +79,7 @@ your eyes on `facts.md` and `people.md`.
 | `memory-os accounts` | list your Claude accounts, sync `memory/accounts.md` |
 | `memory-os link` | symlink the store into every Claude account config dir |
 | `memory-os wire-accounts` | add the SessionStart hook to every account's settings |
+| `memory-os unwire-accounts` | remove it again — run before deleting `~/.memory-os` |
 | `memory-os status` | store location, active account, linked accounts, this repo's tier |
 | `memory-os update` | `git pull` the system files — never touches your memory |
 | `memory-os session` | hook payload — self-heals the link, points the model at memory |
@@ -136,12 +137,19 @@ private** repo — don't un-ignore it here.
 ## Uninstall
 
 ```bash
+memory-os unwire-accounts        # FIRST — strips the hook from each account's settings
 rm ~/.local/bin/memory-os
 rm ~/.claude*/memory-os          # symlinks only
 rm -rf ~/.memory-os              # this deletes your global memory too
 ```
 
-Project tiers live inside their own repos and are unaffected.
+Order matters: `unwire-accounts` needs the CLI to still exist. Skip it and every session
+in every account keeps firing a hook that points at a binary that's gone — harmless, since
+the command is guarded, but it lingers in your settings.
+
+Project tiers live inside their own repos and are unaffected. To drop one, delete that
+repo's `.claude/_memory/`, `.claude/memory-os-check.sh`, and the `SessionStart` entry in
+its `.claude/settings.json`.
 
 ## License
 

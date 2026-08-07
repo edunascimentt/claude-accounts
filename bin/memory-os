@@ -13,7 +13,6 @@ done
 ROOT="$(cd -P "$(dirname "$src")/.." && pwd)"
 
 TPL_PROJECT="$ROOT/templates/project"
-TPL_GLOBAL="$ROOT/templates/global"
 STORE="$ROOT/memory"
 
 PROJECT_FILES="_index.md project.md focus.md facts.md decisions.md people.md"
@@ -395,6 +394,47 @@ $(account_rows)
 EOF
 }
 
+# Reverse of wire-accounts. Run this BEFORE deleting ~/.memory-os, or every session in
+# every account keeps firing a hook that points at a binary that no longer exists.
+remove_account_hook() {
+  command -v python3 >/dev/null 2>&1 || { warn "python3 missing — remove the hooks by hand"; return 0; }
+  local key label dir
+  while IFS="$(printf '\t')" read -r key label dir; do
+    [ -f "$dir/settings.json" ] || continue
+    python3 - "$dir/settings.json" "$key" <<'PY'
+import json, sys
+dst, key = sys.argv[1], sys.argv[2]
+try:
+    cfg = json.load(open(dst))
+except Exception:
+    print(f"  \033[33m!\033[0m {key}: settings.json unreadable — left alone")
+    raise SystemExit(0)
+
+hooks = cfg.get("hooks", {})
+before = hooks.get("SessionStart", [])
+after = [e for e in before
+         if not any("memory-os" in h.get("command", "") and "session" in h.get("command", "")
+                    for h in e.get("hooks", []))]
+if len(after) == len(before):
+    print(f"  \033[32m✓\033[0m {key}: nothing to remove")
+    raise SystemExit(0)
+
+if after:
+    hooks["SessionStart"] = after
+else:
+    hooks.pop("SessionStart", None)
+    if not hooks:
+        cfg.pop("hooks", None)
+with open(dst, "w") as f:
+    json.dump(cfg, f, indent=2)
+    f.write("\n")
+print(f"  \033[32m✓\033[0m {key}: hook removed")
+PY
+  done <<EOF
+$(account_rows)
+EOF
+}
+
 # ---------------------------------------------------------------- status
 cmd_status() {
   bold "memory-os status"
@@ -453,6 +493,7 @@ memory-os — two-tier memory for Claude Code
   memory-os status        store location, active account, linked accounts, this repo
   memory-os update        git pull the system files (never touches your memory)
   memory-os wire-accounts add the SessionStart hook to every account's settings.json
+  memory-os unwire-accounts   remove it again (run before deleting ~/.memory-os)
   memory-os session       hook payload: self-heal the link, point the model at memory
 
 Global tier  ~/.memory-os/memory/      private, never committed
@@ -465,7 +506,8 @@ case "${1:-}" in
   check)    shift; cmd_check "$@" ;;
   accounts) shift; cmd_accounts "$@" ;;
   session)  shift; cmd_session "$@" ;;
-  wire-accounts) shift; install_account_hook ;;
+  wire-accounts)   shift; bold "memory-os wire-accounts";   install_account_hook ;;
+  unwire-accounts) shift; bold "memory-os unwire-accounts"; remove_account_hook ;;
   link)   shift; cmd_link "$@" ;;
   status) shift; cmd_status "$@" ;;
   update) shift; cmd_update "$@" ;;

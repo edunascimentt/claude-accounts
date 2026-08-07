@@ -66,9 +66,13 @@ cmd_check() {
   echo
   local hits=0
 
+  # Template guidance spells out the very patterns we hunt for. Drop obvious placeholders
+  # so a freshly-initialised repo reports clean instead of flagging its own instructions.
+  local PLACEHOLDER='<(someone|you|your[a-z-]*|name|user|owner)>|example\.(com|org|net)|/Users/x/|C:\\+Users\\+x'
+
   scan() { # label, grep-flags, pattern
     local label="$1" flags="$2" pat="$3" out
-    out="$(grep -rn $flags -- "$pat" "$mem" 2>/dev/null || true)"
+    out="$(grep -rn $flags -- "$pat" "$mem" 2>/dev/null | grep -vE "$PLACEHOLDER" || true)"
     if [ -n "$out" ]; then
       bad "$label"
       printf '%s\n' "$out" | sed "s|^$mem/|      |" | cut -c1-160

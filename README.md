@@ -22,6 +22,10 @@ git clone https://github.com/edunascimentt/memory-os.git ~/.memory-os
 ~/.memory-os/install.sh
 ```
 
+Needs `bash` and `git`; `python3` for the JSON-merging bits (`init`'s hook, `accounts`).
+On Windows use WSL or Git Bash — the installer creates symlinks, which plain Windows
+restricts to Developer Mode or an elevated shell.
+
 That seeds your private `memory/`, puts the `memory-os` command on your PATH, and links the
 store into every Claude account config dir it finds. Re-run it any time — it's idempotent
 and never overwrites memory you've already written.

@@ -14,7 +14,7 @@ const MODES = {
   list: () => {}, listLast: c => send(c, 'j', 'j', 'j', 'j'),
   add: c => send(c, 'a', '日', '本', 'x'), rename: c => send(c, 'r'),
   remove: c => send(c, 'd'), purge: c => send(c, 'd', K.down, K.enter, 'w', 'ö'),
-  settings: c => send(c, 's'), setcmd: c => send(c, 's', K.enter, 'x'),
+  settings: c => send(c, 's'), join: c => { fs.writeFileSync(path.join(c.model().home, '.claude-accounts', 'config.json'), '{"shareMemory":true}'); c.reload(); send(c, 's', K.down, K.down, K.enter); }, setcmd: c => send(c, 's', K.enter, 'x'),
   restore: c => { send(c, 'd', K.enter, 'd', K.enter, 'd', K.enter, K.down, K.enter); }   // empties the list, opens restore
 };
 

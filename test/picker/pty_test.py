@@ -78,7 +78,7 @@ class Session:
 def headers(s): return sum(1 for l in s.lines() if '✻' in l)
 def sane(s, label):
     # the header is dropped on purpose when rows are short, but it is never duplicated
-    check(headers(s) == 1 or (s.rows < 10 and headers(s) == 0), f'{label}: header appears {headers(s)}x\n' + s.text())
+    check(headers(s) == 1 or (s.rows < 14 and headers(s) == 0), f'{label}: header appears {headers(s)}x\n' + s.text())
     check(all(len(l) <= s.cols for l in s.lines()), f'{label}: line wider than terminal')
 
 def restored(s, label):
@@ -151,6 +151,26 @@ check(not os.path.exists(os.path.join(home, '.claude')) and not os.path.exists(o
 check(os.path.exists(os.path.join(home, '.claude-work')), 'other account was touched')
 check(not os.path.exists(os.path.join(home, 'claude-calls')), 'stub claude was called with a fake HOME (logout must be skipped)')
 s.send('q'); s.wait_exit(); shutil.rmtree(home)
+
+print('  pty: update hands off, waits for enter, reopens the picker from the installed engine')
+home = make_home()
+ca = os.path.join(home, '.claude-accounts')
+shutil.copy(os.path.join(ROOT, 'acctinfo.js'), ca); shutil.copytree(os.path.join(ROOT, 'lib'), os.path.join(ca, 'lib'))
+open(os.path.join(ca, 'setup.js'), 'w').write("console.log('FAKE UPDATE RAN ' + process.argv.slice(2).join(' '));\n")
+os.environ['CA_ENGINE'] = os.path.join(ca, 'acctinfo.js')
+s = Session(home, 60, 16)
+s.send('u', 1.0)
+check(b'FAKE UPDATE RAN update' in s.raw, 'the hand-off did not run setup.js update')
+check(b'back to the accounts' in s.raw, 'no "back to the accounts" prompt')
+check(read_out(s) == '', 'the hand-off leaked to stdout: ' + repr(read_out(s)))
+check(s.raw.count(b'\x1b[?1049h') == 1, 'picker reopened before enter was pressed')
+s.send('\r', 1.2)
+check(s.raw.count(b'\x1b[?1049h') == 2, 'picker did not reopen after enter')
+check('add account' in s.text(), 'list not shown after returning\n' + s.text())
+s.send('2'); code = s.wait_exit()
+check(code == 0 and read_out(s) == os.path.join(home, '.claude-work'), f'select after return: {code} {read_out(s)!r}')
+s.raw = s.raw; restored(s, 'after hand-off')
+os.environ.pop('CA_ENGINE'); shutil.rmtree(home)
 
 if FAILS:
     print(f'  pty: {len(FAILS)} FAILED'); sys.exit(1)

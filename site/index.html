@@ -172,7 +172,7 @@
           <li class="feature" data-reveal>
             <svg class="feature__icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 24h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
             <h3 class="feature__title" data-i18n="f3.title">Remove any account</h3>
-            <p class="feature__text" data-i18n="f3.text">Even the first one. Drop it from the list and keep its files, or purge them. Changed your mind? It can bring back anything it finds on disk.</p>
+            <p class="feature__text" data-i18n="f3.text">Even the first one. Drop it from the list and keep its files, or delete everything. Its memory is saved first, so no account is ever the only copy. Changed your mind? It can bring back anything it finds on disk.</p>
           </li>
           <li class="feature" data-reveal>
             <svg class="feature__icon" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="10" width="34" height="28" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M14 20l6 5-6 5M24 31h9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -221,6 +221,7 @@
           </div>
 
           <p class="memory__note" data-i18n-html="mem.note" data-reveal>It comes with the install and adds a small session start hook to each account, so Claude knows where to read. Don't want it? Run <code>claude-accounts install --no-memory</code>.</p>
+          <p class="memory__note" data-i18n-html="mem.join" data-reveal>Claude also keeps its own notes per project inside each account. <code>claude-accounts memory join</code> merges them from every account into one store, so deleting an account never costs you memory.</p>
         </div>
       </div>
     </section>
@@ -298,7 +299,9 @@
           <dl class="command-list" data-reveal>
             <div class="command-list__row"><dt><code>claude-accounts</code></dt><dd data-i18n="c1">Install, or re-wire your shell</dd></div>
             <div class="command-list__row"><dt><code>claude-accounts install --no-memory</code></dt><dd data-i18n="c2">Install without memory-os</dd></div>
-            <div class="command-list__row"><dt><code>claude-accounts config</code></dt><dd data-i18n="c3">Settings: command name, usage window</dd></div>
+            <div class="command-list__row"><dt><code>claude-accounts config</code></dt><dd data-i18n="c3">Settings: command name, usage window, join memories, update</dd></div>
+            <div class="command-list__row"><dt><code>claude-accounts memory join</code></dt><dd data-i18n="c7">Merge every account's memory into one</dd></div>
+            <div class="command-list__row"><dt><code>claude-accounts memory sync</code></dt><dd data-i18n="c8">Merge again now (unjoin stops it)</dd></div>
             <div class="command-list__row"><dt><code>claude-accounts status</code></dt><dd data-i18n="c4">List your accounts</dd></div>
             <div class="command-list__row"><dt><code>claude-accounts update</code></dt><dd data-i18n="c5">Get the latest release</dd></div>
             <div class="command-list__row"><dt><code>claude-accounts uninstall [--purge]</code></dt><dd data-i18n="c6">Remove it; --purge deletes account folders too</dd></div>

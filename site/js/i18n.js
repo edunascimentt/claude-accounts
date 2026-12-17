@@ -34,7 +34,7 @@ const enStrings = {
   "picker.primary": "{n} is now the primary account. Plain claude opens it.",
   "picker.rename": "r renames {n} in the real picker.",
   "picker.add": "Adds a fresh account with its own login.",
-  "picker.settings": "Command name, usage window, memory, uninstall.",
+  "picker.settings": "Command name, usage window, join memories, update, uninstall.",
   "picker.restored": "Demo accounts are back.",
   "picker.addLabel": "add account", "picker.settingsLabel": "settings",
   "picker.move": "move", "picker.openKey": "open", "picker.remove": "remove",

@@ -118,7 +118,8 @@ test('settings: window toggle, command validation, memory handoff', () => {
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(h, '.claude-accounts', 'config.json'), 'utf8')).window, '7d');
   ctl.handleKey(K.up); ctl.handleKey(K.enter); typeText(ctl, 'Bad Name!'); ctl.handleKey(K.enter);
   assert.ok(/invalid/.test(ctl.state.msg));
-  ctl.handleKey(K.down); ctl.handleKey(K.down); ctl.handleKey(K.down); ctl.handleKey(K.enter);  // memory-os, no setup.js yet
+  for (let i = 0; i < 4; i++) ctl.handleKey(K.down);                                          // memory-os, no setup.js yet
+  ctl.handleKey(K.enter);
   assert.ok(/setup.js not found/.test(ctl.state.msg));
   fs.writeFileSync(path.join(h, '.claude-accounts', 'setup.js'), '');
   const act = ctl.handleKey(K.enter);

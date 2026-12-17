@@ -100,7 +100,7 @@ your eyes on `facts.md` and `people.md`.
 | `memory-os unwire-accounts` | remove it again — run before deleting `~/.memory-os` |
 | `memory-os status` | store location, active account, linked accounts, this repo's tier |
 | `memory-os update` | update claude-accounts and memory-os together — never touches your memory |
-| `memory-os session` | hook payload — self-heals the link, points the model at memory |
+| `memory-os session` | hook payload — self-heals the link, syncs joined memories, points the model at memory |
 
 ## Multiple accounts
 
@@ -134,6 +134,13 @@ which switches accounts by exporting `CLAUDE_CONFIG_DIR`:
 Run `memory-os wire-accounts` to (re)install the hook, `memory-os link` to (re)create the
 symlinks. Both are idempotent.
 
+**Per-project memories from every account.** Claude Code also keeps its own automatic memory inside
+each account (`projects/<project>/memory/`). `claude-accounts memory join` merges those, from every
+account on disk, into `~/.memory-os/memory/projects/<project>/` and writes them back to all registered
+accounts as real files (links would make Claude ask permission on every access). The session hook
+tells Claude that folder holds them. Deleting an account first saves its memories there. Details and
+the merge rules: the claude-accounts README.
+
 Account-specific facts — which login, which plan — go in `memory/accounts.md`, never in
 `me.md`, and never in a project tier.
 
@@ -148,6 +155,7 @@ Account-specific facts — which login, which plan — go in `memory/accounts.md
 │   ├── global/            scaffold for the private tier
 │   └── project/           scaffold for the shared tier + the CLAUDE.md pointer
 └── memory/                YOUR private global memory, never pushed or overwritten
+    └── projects/          per-project memories of every account (after `memory join`)
 ```
 
 The `memory/` directory is private and never shipped: the package contains the system, not

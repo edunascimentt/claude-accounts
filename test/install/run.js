@@ -469,6 +469,106 @@ test('memory-os template hook prints valid JSON with the new install hints', () 
   assert.ok(!/git clone/.test(r.stdout));
 }, !HAVE_BASH);
 
+// ── joined memories ─────────────────────────────────────────────
+const accMem = (home, dir, rel) => path.join(home, dir, 'projects', 'p', 'memory', rel);
+const storeMem = (home, rel) => path.join(home, '.memory-os', 'memory', 'projects', 'p', rel);
+const sessionHook = (home, extra) => cp.spawnSync('bash', [path.join(home, '.memory-os', 'bin', 'memory-os'), 'session'], { env: envFor(home, extra), encoding: 'utf8' });
+
+test('memory join installs memory-os when missing, merges every account, unjoin keeps every copy', () => {
+  const home = newHome();
+  makeAccount(home, '.claude', USER_HOOK); write(path.join(home, '.claude.json'), '{}');
+  makeAccount(home, '.claude-work'); makeAccount(home, '.claude-old');                   // old: on disk, not registered below
+  setup(home, ['install', '-y', '--no-memory']);
+  assert.ok(!exists(path.join(home, '.memory-os', 'bin')), 'precondition: memory-os not installed');
+  write(path.join(home, '.claude-accounts', 'profiles.json'), JSON.stringify({ profiles: [{ key: 'personal', label: 'personal', dir: 'DEFAULT' }, { key: 'work', label: 'work', dir: path.join(home, '.claude-work') }] }));
+  write(accMem(home, '.claude-work', 'w.md'), 'from work'); write(accMem(home, '.claude-old', 'o.md'), 'from old');
+  const r = setup(home, ['memory', 'join']);
+  assert.strictEqual(r.code, 0, r.out);
+  assert.ok(/2 files|projects/.test(r.out), r.out);
+  assert.strictEqual(jread(path.join(home, '.claude-accounts', 'config.json')).shareMemory, true);
+  assert.strictEqual(read(storeMem(home, 'o.md')), 'from old');
+  assert.strictEqual(read(accMem(home, '.claude', 'w.md')), 'from work', 'registered account got it');
+  assert.ok(!exists(accMem(home, '.claude-old', 'w.md')), 'unregistered account is only read');
+  if (HAVE_BASH) {
+    assert.ok(exists(path.join(home, '.memory-os', 'bin', 'memory-os')), 'join installs memory-os');
+    assert.ok(exists(path.join(home, '.memory-os', 'memory', 'me.md')), 'templates seeded although memory/ already held projects/');
+  }
+  // sync is idempotent, unjoin stops it and keeps everything
+  const before = tree(path.join(home, '.memory-os', 'memory'));
+  assert.strictEqual(setup(home, ['memory', 'sync']).code, 0);
+  assert.strictEqual(tree(path.join(home, '.memory-os', 'memory')), before);
+  const u = setup(home, ['memory', 'unjoin']);
+  assert.strictEqual(u.code, 0, u.out);
+  assert.strictEqual(jread(path.join(home, '.claude-accounts', 'config.json')).shareMemory, false);
+  write(accMem(home, '.claude-work', 'late.md'), 'after unjoin');
+  assert.ok(!exists(accMem(home, '.claude', 'late.md')));
+  assert.strictEqual(read(accMem(home, '.claude', 'w.md')), 'from work', 'every copy stays');
+  assert.notStrictEqual(setup(home, ['memory', 'sync']).code, 0, 'sync refuses without opt-in');
+});
+
+test('without opt-in nothing is shared between accounts', () => {
+  const home = newHome();
+  makeAccount(home, '.claude', USER_HOOK); makeAccount(home, '.claude-work');
+  setup(home, ['install', '-y']);
+  write(accMem(home, '.claude-work', 'w.md'), 'mine');
+  if (HAVE_BASH) sessionHook(home);
+  setup(home, ['sync']);
+  assert.ok(!exists(accMem(home, '.claude', 'w.md')) && !exists(path.join(home, '.memory-os', 'memory', 'projects')));
+});
+
+test('the session hook syncs when joined, stays silent, prints only valid JSON and never fails', () => {
+  const home = newHome();
+  makeAccount(home, '.claude', USER_HOOK); makeAccount(home, '.claude-work');
+  setup(home, ['install', '-y']);
+  write(path.join(home, '.memory-os', 'memory', 'me.md'), 'me\n');
+  let r = sessionHook(home);
+  assert.strictEqual(r.status, 0, r.stderr); assert.strictEqual(r.stderr, '');
+  let j = JSON.parse(r.stdout);
+  assert.ok(!/projects\//.test(j.hookSpecificOutput.additionalContext), 'no projects folder yet');
+  setup(home, ['memory', 'join']);
+  write(accMem(home, '.claude-work', 'new.md'), 'learned in work');
+  r = sessionHook(home);
+  assert.strictEqual(r.status, 0); assert.strictEqual(r.stderr, '');
+  j = JSON.parse(r.stdout);                                                              // exactly one JSON document
+  assert.strictEqual(read(accMem(home, '.claude', 'new.md')), 'learned in work', 'the hook merged the memories');
+  assert.ok(/memory\/projects\/ holds the per-project automatic memories gathered from every account/.test(j.hookSpecificOutput.additionalContext));
+  // a broken engine or a held lock must not break the session
+  fs.writeFileSync(path.join(home, '.claude-accounts', 'acctinfo.js'), 'throw new Error("boom")');
+  r = sessionHook(home);
+  assert.strictEqual(r.status, 0); JSON.parse(r.stdout); assert.strictEqual(r.stderr, '');
+  write(path.join(home, '.claude-accounts', 'profiles.json'), '{ not json');
+  r = sessionHook(home); assert.strictEqual(r.status, 0); JSON.parse(r.stdout);
+}, !HAVE_BASH);
+
+test('uninstall --purge saves each account\'s memory first and keeps the store; a failed save keeps the account', () => {
+  const home = newHome();
+  makeAccount(home, '.claude', USER_HOOK); makeAccount(home, '.claude-work'); makeAccount(home, '.claude-gone');
+  setup(home, ['install', '-y']);
+  write(accMem(home, '.claude-work', 'w.md'), 'work memory'); write(accMem(home, '.claude-gone', 'g.md'), 'gone memory');
+  fs.rmSync(path.join(home, '.memory-os', 'memory'), { recursive: true, force: true });
+  write(path.join(home, '.memory-os', 'memory'), 'blocks the store');                    // saving must fail
+  const bad = installedSetup(home, ['uninstall', '--purge']);
+  assert.ok(exists(accMem(home, '.claude-work', 'w.md')) && exists(accMem(home, '.claude-gone', 'g.md')), 'accounts must survive a failed save: ' + bad.out);
+  assert.ok(/could not be saved/.test(bad.out), bad.out);
+  // a fresh install, with a working store
+  const h2 = newHome();
+  makeAccount(h2, '.claude', USER_HOOK); makeAccount(h2, '.claude-work');
+  setup(h2, ['install', '-y']);
+  write(accMem(h2, '.claude-work', 'w.md'), 'work memory');
+  const r = installedSetup(h2, ['uninstall', '--purge']);
+  assert.strictEqual(r.code, 0, r.out);
+  assert.ok(!exists(path.join(h2, '.claude-work')), 'purged');
+  assert.strictEqual(read(storeMem(h2, 'w.md')), 'work memory', 'the store survives the purge');
+});
+
+test('the installer box and the config menu mention config, update and join', () => {
+  const home = newHome();
+  const r = setup(home, ['install', '-y'], { CA_COLUMNS: '100' });
+  assert.ok(/claude-accounts config/.test(r.out) && /claude-accounts update/.test(r.out), r.out);
+  const s = fs.readFileSync(SETUP, 'utf8');
+  assert.ok(s.includes('join memories') && s.includes('5${RS}  update'));
+});
+
 test('bash scripts parse', () => {
   for (const f of ['install.sh', 'memory-os/install.sh', 'memory-os/bin/memory-os', 'memory-os/templates/project/memory-os-check.sh']) {
     const r = cp.spawnSync('bash', ['-n', path.join(ROOT, f)], { encoding: 'utf8' });

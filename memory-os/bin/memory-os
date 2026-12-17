@@ -281,6 +281,14 @@ cmd_session() {
   # A dir that claude-accounts hasn't registered yet (or a standalone install).
   [ "$key" = unknown ] && { key="$(basename "$cfg")"; label="not in the claude-accounts registry"; }
 
+  # Joined memories (claude-accounts memory join): merge them at session start so this
+  # account opens with everyone's. Silent, never fatal, and it must not print: the only
+  # thing this hook may emit is the JSON below.
+  local ca="$HOME/.claude-accounts"
+  if [ -f "$ca/acctinfo.js" ] && grep -q '"shareMemory": *true' "$ca/config.json" 2>/dev/null && command -v node >/dev/null 2>&1; then
+    node "$ca/acctinfo.js" memory-sync "$ca/profiles.json" </dev/null >/dev/null 2>&1 || true
+  fi
+
   [ -f "$STORE/me.md" ] || exit 0   # nothing to point at yet
 
   local ctx
@@ -292,6 +300,13 @@ account here belongs to the SAME person; never infer their identity from the sig
 login or the profile label — me.md is the only source of truth for who they are. If this \
 repo also has .claude/_memory/, that is the shared project tier: read it too, and never \
 write personal data into it."
+  # Joined account memories: tell Claude what that folder is (and that it is not for reading in bulk).
+  if [ -d "$STORE/projects" ]; then
+    ctx="$ctx $STORE/projects/ holds the per-project automatic memories gathered from every \
+account, one folder per project. Each account also keeps real copies in its own \
+projects/<project>/memory/, so use your normal memory for the current project; open the \
+folder in projects/ only to look at another project's notes."
+  fi
 
   printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' \
     "$(printf '%s' "$ctx" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk 'NR>1{printf "\\n"} {printf "%s", $0}')"

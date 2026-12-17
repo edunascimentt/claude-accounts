@@ -5,6 +5,9 @@
 // Every run of the code under test uses a throwaway HOME. A stub `claude` is first on PATH
 // (the macOS Keychain is not scoped by HOME, so the real binary must never run).
 'use strict';
+// Keep git from running background maintenance in the fixtures: it would change files mid-test.
+Object.assign(process.env, { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'gc.auto', GIT_CONFIG_VALUE_1: '0' });
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

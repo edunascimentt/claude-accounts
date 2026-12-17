@@ -1,0 +1,15 @@
+/* Install tabs. Roving focus is handled in js/tabs.js */
+.tabs { margin-top: var(--space-4); }
+.tabs__list { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.tabs__tab {
+  flex: 1 1 0; min-height: 52px; min-width: 0; padding: .5rem 1rem;
+  background: var(--night-raised); border: 1px solid var(--night-line); border-radius: var(--radius);
+  color: var(--marble-dim); font-weight: 600; font-size: 1rem;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+.tabs__tab:hover { color: var(--marble); border-color: var(--marble-dim); }
+.tabs__tab[aria-selected="true"] { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.tabs__panel { margin-top: var(--space-2); }
+.tabs__panel[hidden] { display: none; }
+.tabs__hint { margin-bottom: var(--space-1); color: var(--marble-dim); }
+@media (min-width: 700px) { .tabs__tab { flex: none; min-width: 7rem; } }

@@ -29,7 +29,18 @@ bad()  { printf '  \033[31m✗\033[0m %s\n' "$1"; }
 REGISTRY="$HOME/.claude-accounts/profiles.json"
 
 account_rows() { # emits: key <TAB> label <TAB> dir
-  if [ -f "$REGISTRY" ] && command -v python3 >/dev/null 2>&1; then
+  if [ -f "$REGISTRY" ] && command -v node >/dev/null 2>&1; then
+    node -e '
+      const fs = require("fs"), path = require("path");
+      const home = process.argv[2];
+      let profiles = [];
+      try { profiles = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).profiles || []; } catch (_) {}
+      for (const p of profiles) {
+        let d = p.dir || "";
+        d = d === "DEFAULT" ? path.join(home, ".claude") : d.replace(/^~(?=$|[\\/])/, home);
+        console.log([p.key || "", p.label || p.key || "", d].join("\t"));
+      }' "$REGISTRY" "$HOME"
+  elif [ -f "$REGISTRY" ] && command -v python3 >/dev/null 2>&1; then
     python3 - "$REGISTRY" "$HOME" <<'PY'
 import json, os, sys
 reg, home = sys.argv[1], sys.argv[2]
@@ -42,13 +53,16 @@ for p in profiles:
     d = os.path.join(home, ".claude") if d == "DEFAULT" else os.path.expanduser(d)
     print("\t".join([p.get("key", ""), p.get("label", "") or p.get("key", ""), d]))
 PY
+  elif [ -f "$REGISTRY" ]; then
+    :  # registry present but no node or python3 to read it: report nothing rather than guess
   else
+    # No claude-accounts registry: work standalone from whatever config dirs exist.
     local d n k
     for d in "$HOME"/.claude "$HOME"/.claude-*; do
       [ -d "$d" ] || continue
       n="$(basename "$d")"
-      [ "$n" = ".claude-accounts" ] && continue
-      k="${n#.claude-}"; [ "$k" = ".claude" ] && k="personal"
+      case "$n" in .claude-accounts|.claude-shared) continue ;; esac
+      k="${n#.claude-}"; [ "$n" = ".claude" ] && k="default"
       printf '%s\t%s\t%s\n' "$k" "$k" "$d"
     done
   fi
@@ -61,7 +75,7 @@ unregistered_dirs() {
   for d in "$HOME"/.claude "$HOME"/.claude-*; do
     [ -d "$d" ] || continue
     n="$(basename "$d")"
-    [ "$n" = ".claude-accounts" ] && continue
+    case "$n" in .claude-accounts|.claude-shared) continue ;; esac
     printf '%s\n' "$known" | grep -qxF "$d" || printf '%s\n' "$d"
   done
 }
@@ -319,10 +333,11 @@ sync_accounts_md() {
   # not through a pipe — piping into a heredoc'd script silently yields no input.
   local rows
   rows="$(account_rows)"
-  python3 - "$STORE/accounts.md" "$rows" <<'PY'
+  python3 - "$STORE/accounts.md" "$rows" "$HOME" <<'PY'
 import sys
 path = sys.argv[1]
 rows = [l.split("\t") for l in sys.argv[2].splitlines() if l.strip()]
+home = sys.argv[3]
 text = open(path).read()
 
 START, END = "<!-- registry:start -->", "<!-- registry:end -->"
@@ -344,8 +359,8 @@ out = ["| key | label | `CLAUDE_CONFIG_DIR` | login | purpose |", "|---|---|---|
 for key, label, d in rows:
     login, purpose = kept.get(key, ("", ""))
     cell = "`" + d.replace(__import__("os").path.expanduser("~"), "~") + "`"
-    if key == "personal":
-        cell += " (DEFAULT — var unset)"
+    if d == __import__("os").path.join(home, ".claude"):
+        cell += " (DEFAULT — var unset)"   # marked by directory, whatever the key is
     out.append(f"| `{key}` | {label} | {cell} | {login} | {purpose} |")
 
 new = head + START + "\n" + "\n".join(out) + "\n" + END + tail
@@ -451,7 +466,7 @@ cmd_status() {
       [ -f "$f" ] && ok "${f#$STORE/}" || bad "${f#$STORE/} missing"
     done
   else
-    bad "no memory/ yet — run install.sh"
+    bad "no memory/ yet — run: claude-accounts memory install"
   fi
   echo
   local acct
@@ -476,9 +491,20 @@ EOF
 # ---------------------------------------------------------------- update
 cmd_update() {
   bold "memory-os update"
-  git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || { echo "not a git clone" >&2; exit 1; }
-  git -C "$ROOT" pull --ff-only
-  ok "system files updated — your memory/ was not touched (it is gitignored)"
+  # memory-os ships inside claude-accounts: when that is installed, it owns the update.
+  local setup="$HOME/.claude-accounts/setup.js"
+  if [ -f "$setup" ] && command -v node >/dev/null 2>&1; then
+    exec node "$setup" update
+  fi
+  if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 && git -C "$ROOT" remote get-url origin >/dev/null 2>&1; then
+    git -C "$ROOT" pull --ff-only
+    ok "system files updated — your memory/ was not touched (it is gitignored)"
+    return 0
+  fi
+  echo "memory-os now comes with claude-accounts. Install it to get updates:" >&2
+  echo "  brew install edunascimentt/tap/claude-accounts" >&2
+  echo "  curl -fsSL https://raw.githubusercontent.com/edunascimentt/claude-accounts/main/install.sh | bash" >&2
+  exit 1
 }
 
 usage() {
@@ -491,7 +517,7 @@ memory-os — two-tier memory for Claude Code
   memory-os accounts      list your Claude accounts and sync memory/accounts.md
   memory-os link          symlink the store into every Claude account config dir
   memory-os status        store location, active account, linked accounts, this repo
-  memory-os update        git pull the system files (never touches your memory)
+  memory-os update        update claude-accounts + memory-os (never touches your memory)
   memory-os wire-accounts add the SessionStart hook to every account's settings.json
   memory-os unwire-accounts   remove it again (run before deleting ~/.memory-os)
   memory-os session       hook payload: self-heal the link, point the model at memory

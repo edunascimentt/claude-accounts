@@ -17,18 +17,32 @@ without ever seeing anything personal about you.
 
 ## Install
 
+memory-os is part of [claude-accounts](https://github.com/edunascimentt/claude-accounts).
+Installing that installs this, by any of its channels:
+
 ```bash
-git clone https://github.com/edunascimentt/memory-os.git ~/.memory-os
-~/.memory-os/install.sh
+brew install edunascimentt/tap/claude-accounts && claude-accounts
+# or
+npm i -g https://github.com/edunascimentt/claude-accounts/releases/latest/download/claude-accounts.tgz && claude-accounts
+# or
+curl -fsSL https://raw.githubusercontent.com/edunascimentt/claude-accounts/main/install.sh | bash
 ```
 
-Needs `bash` and `git`; `python3` for the JSON-merging bits (`init`'s hook, `accounts`).
-On Windows use WSL or Git Bash — the installer creates symlinks, which plain Windows
-restricts to Developer Mode or an elevated shell.
+The `claude-accounts` step copies the memory-os files to `~/.memory-os/`, creates your
+private `memory/` from the templates **only if it does not exist**, puts `memory-os` in
+`~/.local/bin`, links the store into each Claude account's config dir, and adds a
+`SessionStart` hook to each account's `settings.json`. That hook only prints a pointer to
+your memory for Claude; it sends nothing anywhere. Re-running is safe: your `memory/` is never
+overwritten, and a system file you edited is saved to `~/.memory-os/.backup/<time>/` before
+it is replaced.
 
-That seeds your private `memory/`, puts the `memory-os` command on your PATH, and links the
-store into every Claude account config dir it finds. Re-run it any time — it's idempotent
-and never overwrites memory you've already written.
+- Opt out: `claude-accounts install --no-memory` (remembered, so updates respect it).
+  Turn it on later with `claude-accounts memory install`, off with `claude-accounts memory off`.
+- Needs `bash`. `python3` is needed for `init` and `accounts`. Without bash the install carries
+  on and says so. Native Windows is skipped (symlinks and bash); use WSL.
+- Coming from the old standalone `memory-os` repo? `~/.memory-os` may be a git clone with
+  your private `memory/` inside (even nested git repos). That is fine: `memory/` and `.git`
+  are never touched, and from now on updates come through claude-accounts.
 
 Then say who you are:
 
@@ -85,7 +99,7 @@ your eyes on `facts.md` and `people.md`.
 | `memory-os wire-accounts` | add the SessionStart hook to every account's settings |
 | `memory-os unwire-accounts` | remove it again — run before deleting `~/.memory-os` |
 | `memory-os status` | store location, active account, linked accounts, this repo's tier |
-| `memory-os update` | `git pull` the system files — never touches your memory |
+| `memory-os update` | update claude-accounts and memory-os together — never touches your memory |
 | `memory-os session` | hook payload — self-heals the link, points the model at memory |
 
 ## Multiple accounts
@@ -98,10 +112,12 @@ every account reads and writes **one** memory and treats you as **one** person.
 It integrates with [claude-accounts](https://github.com/edunascimentt/claude-accounts),
 which switches accounts by exporting `CLAUDE_CONFIG_DIR`:
 
-- **The registry is the source of truth.** `link`, `status` and `accounts` read
+- **The registry is the source of truth.** No account has to be called `personal`, and the
+  default one (`~/.claude`) may be removed from the list; it is recognised by its directory.
+  `link`, `status` and `accounts` read
   `~/.claude-accounts/profiles.json` and report drift both ways — a profile whose directory
-  is gone, a directory nobody registered. Without claude-accounts it falls back to globbing
-  `~/.claude*`, so memory-os still works standalone.
+  is gone, a directory nobody registered. Without a registry it falls back to globbing
+  `~/.claude*` (never `~/.claude-shared`), so memory-os still works standalone.
 - **`memory-os accounts`** lists your accounts, marks the active one, and regenerates the
   registry table in `memory/accounts.md`. The `login` and `purpose` columns you fill by hand
   survive every sync.
@@ -126,30 +142,28 @@ Account-specific facts — which login, which plan — go in `memory/accounts.md
 ```
 ~/.memory-os/
 ├── CLAUDE.md              the spec Claude reads
-├── install.sh
+├── install.sh             hands over to `claude-accounts memory install`
 ├── bin/memory-os
 ├── templates/
 │   ├── global/            scaffold for the private tier
 │   └── project/           scaffold for the shared tier + the CLAUDE.md pointer
-└── memory/                YOUR private global memory — gitignored, never pushed
+└── memory/                YOUR private global memory, never pushed or overwritten
 ```
 
-The `memory/` directory is in `.gitignore`. Cloning this repo gives you the system, not
+The `memory/` directory is private and never shipped: the package contains the system, not
 somebody's memories. If you want your private tier backed up, put it in a **separate
-private** repo — don't un-ignore it here.
+private** repo.
 
 ## Uninstall
 
 ```bash
-memory-os unwire-accounts        # FIRST — strips the hook from each account's settings
-rm ~/.local/bin/memory-os
-rm ~/.claude*/memory-os          # symlinks only
-rm -rf ~/.memory-os              # this deletes your global memory too
+claude-accounts uninstall        # removes the hooks, links and ~/.local/bin/memory-os
+claude-accounts memory off       # just memory-os, keep claude-accounts
 ```
 
-Order matters: `unwire-accounts` needs the CLI to still exist. Skip it and every session
-in every account keeps firing a hook that points at a binary that's gone — harmless, since
-the command is guarded, but it lingers in your settings.
+Both always keep `~/.memory-os/memory/` (your private memory) and tell you where it is. Delete
+that folder by hand if you really want the memory gone. The hook command is guarded
+(`|| true`), so a leftover entry never breaks a session.
 
 Project tiers live inside their own repos and are unaffected. To drop one, delete that
 repo's `.claude/_memory/`, `.claude/memory-os-check.sh`, and the `SessionStart` entry in

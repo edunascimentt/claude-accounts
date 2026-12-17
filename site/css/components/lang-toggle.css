@@ -1,0 +1,9 @@
+/* EN / PT switch */
+.lang-toggle { display: inline-flex; border: 1px solid var(--night-line); border-radius: var(--radius); overflow: hidden; }
+.lang-toggle__btn {
+  min-width: var(--tap); min-height: var(--tap); padding: 0 .9rem;
+  background: transparent; border: 0; font-weight: 600; color: var(--marble-dim);
+}
+.lang-toggle__btn[aria-pressed="true"] { background: var(--marble); color: var(--night); }
+.lang-toggle--large { display: flex; }
+.lang-toggle--large .lang-toggle__btn { flex: 1; min-height: 56px; font-size: 1.05rem; }

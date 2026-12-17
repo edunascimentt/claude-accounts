@@ -129,4 +129,7 @@ The user switches accounts with his own `claude-accounts` CLI, which exports
 - `memory-os check` — scan a project tier for personal data before sharing.
 - `memory-os link` — (re)symlink the store into every Claude account config dir.
 - `memory-os status` — where the store is, which accounts see it, what this repo has.
-- `memory-os update` — pull the latest system files (never touches your memory).
+- `memory-os update` — update claude-accounts and memory-os together (never touches your memory).
+
+memory-os is part of claude-accounts (github.com/edunascimentt/claude-accounts); installing
+that installs this. `claude-accounts memory install|off|status` manages it.

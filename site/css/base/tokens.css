@@ -1,0 +1,40 @@
+/* Design tokens. Flat colours only, no gradients anywhere on the site. */
+:root {
+  /* Night sky and marble */
+  --night: #0d1018;
+  --night-raised: #151a27;
+  --night-line: #2b3347;
+  --marble: #efe9dc;
+  --marble-dim: #aaa597;
+  --gold: #e3b65a;
+  --gold-ink: #14110a;
+  --lapis: #8eaaea;
+
+  /* Picker replica, taken from the real picker's palette */
+  --term-bg: #1a1917;
+  --term-text: #ece7dd;
+  --term-dim: #8a8a8a;
+  --term-faint: #52504c;
+  --term-accent: #d97757;
+  --term-green: #7eba78;
+  --term-amber: #d19a5a;
+  --term-red: #e0584b;
+
+  /* Type */
+  --font-display: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", P052, Georgia, serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Spacing scale */
+  --space-1: .5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2.5rem;
+  --space-5: 4rem;
+  --space-6: 7rem;
+
+  --radius: 10px;
+  --tap: 44px;
+  --gutter: clamp(1.25rem, 5vw, 3rem);
+  --max: 1240px;
+}

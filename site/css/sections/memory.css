@@ -1,0 +1,6 @@
+/* memory-os: orbit diagram beside the explanation */
+.memory { background: var(--night-raised); border-block: 1px solid var(--night-line); }
+.memory .tier { background: var(--night); }
+.memory__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: center; }
+.memory__note { margin-top: var(--space-3); color: var(--marble-dim); }
+@media (min-width: 1000px) { .memory__grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); } }

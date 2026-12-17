@@ -29,9 +29,16 @@ function _ca_pick {
     if ($dir) { _ca_launch $dir @() } else { Write-Host "    $([char]27)[38;2;138;138;138mcancelled$([char]27)[0m" }
 }
 
-# Bare command -> picker; command + args -> default account (native claude).
+# The primary account's launch dir ('DEFAULT' when there is none, or without node).
+function _ca_primary {
+    $d = ''
+    if (_ca_node) { $d = "$(& node $script:CAInfo primary $script:CAReg 2>$null)".Trim() }
+    if ($d) { $d } else { 'DEFAULT' }
+}
+
+# Bare command -> picker; command + args -> the primary account (native claude).
 function _ca_entry {
-    if ($args.Count -gt 0) { _ca_launch 'DEFAULT' $args; return }
+    if ($args.Count -gt 0) { _ca_launch (_ca_primary) $args; return }
     _ca_pick
 }
 
@@ -59,17 +66,28 @@ function claude-use {
     if ($dir) { _ca_launch $dir @($args) } else { Write-Host "  no account: $Key" -ForegroundColor Red }
 }
 
+# Remove an account from the list. Any account, the default one included.
+# -Purge also deletes its files (the engine does that, with safety checks).
 function claude-rm {
     param([Parameter(Mandatory)][string]$Key, [switch]$Purge)
-    if (-not (_ca_node)) { return }
-    $dir = "$(& node $script:CAInfo remove $script:CAReg $Key)".Trim()
-    if (-not $dir) { Write-Host "  cannot remove '$Key' (unknown or the default account)" -ForegroundColor Yellow; return }
-    if ($Purge -and (Test-Path $dir)) { Remove-Item -Recurse -Force $dir; Write-Host "  removed '$Key' (config dir deleted)" -ForegroundColor Green }
-    else { Write-Host "  removed '$Key' (config dir kept at $dir)" -ForegroundColor Green }
+    if (-not (_ca_node)) { Write-Host '  Node.js required.' -ForegroundColor Yellow; return }
+    $extra = @(); if ($Purge) { $extra = @('--purge') }
+    $dir = "$(& node $script:CAInfo remove $script:CAReg $Key @extra)".Trim()
+    if ($LASTEXITCODE -ne 0) { return }
+    if (-not $dir) { Write-Host "  no account: $Key" -ForegroundColor Yellow; return }
+    if ($Purge) { Write-Host "  removed '$Key' (config dir deleted)" -ForegroundColor Green }
+    else { Write-Host "  removed '$Key' (files kept at $dir)" -ForegroundColor Green }
 }
 
-# Convenience shorthands.
-function claude-personal { _ca_launch 'DEFAULT' $args }
+# The account in ~/.claude. It may have been removed from the list.
+function claude-personal {
+    if ((_ca_node) -and -not ((& node $script:CAInfo list $script:CAReg 2>$null) -split "`n" | Where-Object { $_.Trim() -eq 'DEFAULT' })) {
+        Write-Host '  the default account (~/.claude) is not in your list any more.' -ForegroundColor Yellow
+        Write-Host '  Use claude-use <name>, or bring it back: run the picker, press s, then restore account.'
+        return
+    }
+    _ca_launch 'DEFAULT' $args
+}
 function claude-work { claude-use 'work' @args }
 Set-Alias cpers claude-personal
 Set-Alias cwork claude-work

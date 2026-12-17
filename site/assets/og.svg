@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <!-- Source of og.png (1200x630). Re-render with any SVG to PNG tool. -->
+  <rect width="1200" height="630" fill="#0d1018"/>
+  <g fill="none" stroke="#2b3347" stroke-width="2">
+    <circle cx="900" cy="315" r="120"/><circle cx="900" cy="315" r="210"/><circle cx="900" cy="315" r="300"/>
+  </g>
+  <g fill="#efe9dc" opacity=".7">
+    <circle cx="80" cy="70" r="2.5"/><circle cx="240" cy="40" r="2"/><circle cx="420" cy="90" r="3"/><circle cx="610" cy="50" r="2"/>
+    <circle cx="700" cy="560" r="2.5"/><circle cx="1140" cy="80" r="3"/><circle cx="1100" cy="560" r="2"/><circle cx="60" cy="590" r="2.5"/><circle cx="530" cy="600" r="2"/>
+  </g>
+  <circle cx="900" cy="315" r="62" fill="#e3b65a"/>
+  <text x="900" y="322" text-anchor="middle" font-family="Palatino, Georgia, serif" font-size="24" font-weight="600" fill="#14110a">memory</text>
+  <g font-family="Palatino, Georgia, serif" font-size="26" fill="#efe9dc" text-anchor="middle">
+    <circle cx="1110" cy="315" r="24" fill="#151a27" stroke="#8eaaea" stroke-width="2.5"/><text x="1110" y="324">α</text>
+    <circle cx="751" cy="166" r="24" fill="#151a27" stroke="#8eaaea" stroke-width="2.5"/><text x="751" y="175">β</text>
+    <circle cx="810" cy="525" r="24" fill="#151a27" stroke="#8eaaea" stroke-width="2.5"/><text x="810" y="534">γ</text>
+  </g>
+  <text x="80" y="250" font-family="Palatino, Georgia, serif" font-size="72" font-weight="600" fill="#efe9dc">All your Claude</text>
+  <text x="80" y="335" font-family="Palatino, Georgia, serif" font-size="72" font-weight="600" fill="#efe9dc">accounts, one</text>
+  <text x="80" y="420" font-family="Palatino, Georgia, serif" font-size="72" font-weight="600" fill="#efe9dc">memory.</text>
+  <text x="80" y="520" font-family="Menlo, monospace" font-size="28" fill="#e3b65a">brew install edunascimentt/tap/claude-accounts</text>
+</svg>

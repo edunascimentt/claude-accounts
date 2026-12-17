@@ -1,0 +1,8 @@
+/* Footer with a Greek key border */
+.site-footer { border-top: 1px solid var(--night-line); background: var(--night); }
+.site-footer__meander { height: 24px; background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'><path d='M0 22h4V6h16v10h-8v-4' fill='none' stroke='%23e3b65a' stroke-width='2'/><path d='M24 22h4V6h16v10h-8v-4' fill='none' stroke='%23e3b65a' stroke-width='2'/></svg>"); background-repeat: repeat-x; background-position: center; opacity: .55; margin-top: var(--space-4); }
+.site-footer__inner { display: grid; gap: var(--space-2); padding-block: var(--space-4); }
+.site-footer__brand { font-family: var(--font-display); font-size: 1.3rem; }
+.site-footer__links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+.site-footer__links a { display: inline-flex; align-items: center; min-height: var(--tap); }
+.site-footer__legal { color: var(--marble-dim); font-size: .95rem; max-width: 60ch; }

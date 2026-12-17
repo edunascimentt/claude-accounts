@@ -1,0 +1,7 @@
+/* Small pill */
+.badge {
+  display: inline-flex; align-items: center; gap: .6rem;
+  padding: .35rem .9rem; border: 1px solid var(--night-line); border-radius: 99px;
+  font-size: .9rem; color: var(--marble-dim); background: var(--night-raised);
+}
+.badge__dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--term-green); }

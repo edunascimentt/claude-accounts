@@ -13,7 +13,7 @@ CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 [ -f "$HOME/.memory-os/CLAUDE.md" ] && exit 0
 [ -f "$CONFIG_DIR/memory-os/CLAUDE.md" ] && exit 0
 
-REPO="https://github.com/edunascimentt/memory-os"
+REPO="https://github.com/edunascimentt/claude-accounts"
 
 USER_MSG="This repo uses memory-os, and it isn't installed on this machine.
 
@@ -21,14 +21,15 @@ The project memory in .claude/_memory/ already works without it — Claude reads
 way. Installing adds your own private layer on top (who you are, how you like to work,
 your accounts) that follows you across repos and is never committed:
 
-  git clone $REPO.git ~/.memory-os && ~/.memory-os/install.sh
+  brew install edunascimentt/tap/claude-accounts && claude-accounts
+  (or: curl -fsSL https://raw.githubusercontent.com/edunascimentt/claude-accounts/main/install.sh | bash)
 
 Ask Claude to walk you through it, or ignore this — nothing here is blocked."
 
 MODEL_CTX="memory-os is NOT installed on this machine (~/.memory-os is missing), so only
 this repo's project tier (.claude/_memory/) is available — there is no global tier to read.
 Do not go looking for ~/.memory-os/memory/ files; they do not exist here.
-If the user asks about it, the install is: git clone $REPO.git ~/.memory-os && ~/.memory-os/install.sh
+If the user asks about it, memory-os comes with claude-accounts: brew install edunascimentt/tap/claude-accounts && claude-accounts
 Do not run that yourself unless they ask you to. Full docs: $REPO"
 
 # JSON-encode without depending on jq: escape backslashes and quotes, fold newlines.

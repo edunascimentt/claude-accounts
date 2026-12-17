@@ -61,6 +61,7 @@ function tree(dir) {
   (function walk(d, rel) {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const p = path.join(d, e.name), r = rel + '/' + e.name;
+      if (r === '/AppData') continue;   // PowerShell keeps its own startup cache there
       if (e.isSymbolicLink()) res.push(`L ${r} ${fs.readlinkSync(p)}`);
       else if (e.isDirectory()) { res.push(`D ${r}`); walk(p, r); }
       else res.push(`F ${r} ${crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')}`);

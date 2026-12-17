@@ -30,6 +30,11 @@ Never committed anywhere — `.gitignore`d even inside this repo.
 - `accounts.md` — the accounts he switches between; what is account-scoped.
 - `journal/log.md` — dated running log across projects. Append-only.
 - `_index.md` — one line per file. Read first.
+- `projects/<project>/` — only after `claude-accounts memory join`: the automatic per-project
+  memories (`MEMORY.md` + topic files) gathered from every account, one folder per project. Each
+  account also holds real copies in its own `projects/<project>/memory/`, which Claude uses for
+  the current project. Open a folder here only to look at ANOTHER project's notes; never read it
+  in bulk. Do not edit it by hand: the sync owns it.
 
 ## PROJECT tier — `<repo>/.claude/_memory/` (shared)
 
@@ -88,8 +93,10 @@ The user switches accounts with his own `claude-accounts` CLI, which exports
   all of them, and all of them read and write the same global memory.
 - **Never infer identity from the signed-in account.** The login email or profile label may
   be someone else's name. `me.md` is the only source of truth for who he is.
-- The harness's own per-account, per-project memory is NOT shared between accounts.
-  Don't rely on it for anything durable — put durable facts in memory-os.
+- The harness's own per-account, per-project memory (`<config dir>/projects/<project>/memory/`)
+  is NOT shared between accounts, unless the user ran `claude-accounts memory join`: then it is
+  merged into `memory/projects/` and written back to every account. Without that, don't rely on
+  it for anything durable — put durable facts in memory-os.
 - Account-scoped facts (logins, which plan, integrations wired on only one) go in
   `accounts.md`, tagged with the account key. Never in `me.md` / `preferences.md`.
 - New accounts need no action. Each account's `settings.json` carries a `SessionStart` hook
@@ -132,4 +139,5 @@ The user switches accounts with his own `claude-accounts` CLI, which exports
 - `memory-os update` — update claude-accounts and memory-os together (never touches your memory).
 
 memory-os is part of claude-accounts (github.com/edunascimentt/claude-accounts); installing
-that installs this. `claude-accounts memory install|off|status` manages it.
+that installs this. `claude-accounts memory install|off|status` manages it, and
+`claude-accounts memory join|sync|unjoin` controls the merged per-project memories.

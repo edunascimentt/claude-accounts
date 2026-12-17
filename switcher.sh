@@ -76,7 +76,7 @@ claude-rm() {
     local dir
     dir="$(node "$CA_INFO" remove "$CA_REG" "$key" $purge)" || return 1
     [ -z "$dir" ] && { printf "  \033[33mno account: %s\033[0m\n" "$key"; return 1; }
-    if [ "$purge" = "--purge" ]; then printf "  \033[32mremoved '%s' (config dir deleted)\033[0m\n" "$key"
+    if [ "$purge" = "--purge" ]; then printf "  \033[32mremoved '%s' (config dir deleted, its memory is kept in ~/.memory-os)\033[0m\n" "$key"
     else printf "  \033[32mremoved '%s' (files kept at %s)\033[0m\n" "$key" "$dir"; fi
 }
 

@@ -10,6 +10,9 @@ all of them one shared, private memory.
   Your logins are never copied.
 - **memory-os, included.** Two-tier memory (private for you, committed for the team) that follows
   you across accounts. Installing claude-accounts installs it; see [memory-os](#memory-os).
+- **Memory outlives accounts.** `claude-accounts memory join` merges the notes Claude keeps in each
+  account into one store, so deleting an account never costs you memory; see
+  [Join the memories of all accounts](#join-the-memories-of-all-accounts).
 
 Works on macOS, Linux and Windows (PowerShell). Needs Node.js 16 or newer. memory-os needs bash,
 so on native Windows it is skipped (use WSL).
@@ -25,7 +28,7 @@ so on native Windows it is skipped (use WSL).
     ⚙  settings
   ────────────────────────────────────────────────────────────────────────
   work   82% used, resets in 2h
-  ↑↓ move   ↵ open   r rename   d remove   p primary   s settings   q quit
+  ↑↓ move   ↵ open   r rename   d remove   p primary   s settings   u update   q quit
 ```
 
 `★` marks the primary account: the one plain `claude <args>` (for example `claude -p "..."`) uses.
@@ -73,10 +76,13 @@ No network calls and no telemetry, ever, except when you run `claude-accounts up
 | `claude-accounts` | install or repair, same as `claude-accounts install` |
 | `claude-accounts install [--no-memory] [-y]` | `-y` asks nothing; `--no-memory` skips memory-os and remembers that |
 | `claude-accounts sync` | refresh the installed files from the package; no prompts, changes no settings or accounts |
-| `claude-accounts update` | update through the channel you installed with |
-| `claude-accounts config` | settings menu (the same one is under `s` in the picker) |
+| `claude-accounts update` | update through the channel you installed with (also `u` in the picker) |
+| `claude-accounts config` | settings menu: launch command, usage window, join memories, memory-os, update, re-wire, uninstall (the picker has the same under `s`) |
 | `claude-accounts status` | version, channel, accounts, memory-os |
 | `claude-accounts restore [key]` | list accounts removed from the list but still on disk, or bring one back |
+| `claude-accounts memory join` | install memory-os if needed, merge the memories of all accounts into one, and keep them merged |
+| `claude-accounts memory sync` | merge them again now (needs `join` first) |
+| `claude-accounts memory unjoin` | stop merging; every copy stays where it is |
 | `claude-accounts memory [install\|off\|status\|...]` | manage memory-os; other words go to the `memory-os` command |
 | `claude-accounts uninstall [--purge] [-y]` | remove everything we added |
 
@@ -94,8 +100,11 @@ Claude refreshes it on its own schedule.
 
 Any account can be removed, the first one (`~/.claude`) included. Press `d` on it, or run
 `claude-rm <key>`. By default only the entry in the list goes; its files stay on disk. `--purge`
-(or the confirmation in the picker) also deletes the files, which holds its login and history and
-cannot be undone.
+(or the confirmation in the picker) also deletes the files, which holds its login and conversation
+history and cannot be undone. The account's memory is the exception: it is **always saved first**
+into `~/.memory-os/memory/projects/` (joined or not), the confirmation tells you how many files
+that is, and if saving fails nothing is deleted. `uninstall --purge` does the same for every
+account it deletes.
 
 - Removing the primary hands the role to another account; press `p` to pick which.
 - Nothing ever adds a removed account back by itself: not `install`, not `sync`, not `update`.
@@ -128,6 +137,29 @@ prints a short pointer that tells Claude where your memory is; it sends nothing 
 with `claude-accounts install --no-memory` (remembered, so `sync` and `update` respect it), and
 remove it later with `claude-accounts memory off`.
 
+### Join the memories of all accounts
+
+Besides memory-os, Claude Code keeps its own automatic memory per account and per project, in
+`<config dir>/projects/<project>/memory/` (a `MEMORY.md` index plus topic files). Accounts are
+disposable; that memory is not. `claude-accounts memory join` (or **join memories** in the settings
+menu) gathers it from **every** config dir on disk, registered or not, into one store,
+`~/.memory-os/memory/projects/<project>/`, and writes it back to every registered account.
+
+- Every account keeps **real files**: a symlinked memory folder makes Claude ask permission for
+  every read and write, so links are not used.
+- It is a three-way merge against what each account looked like at the last sync. A change on one
+  side is copied. If both sides changed a file, the newest keeps its name and the older one is kept
+  next to it as `<name>--from-<account>.md` with a line in `MEMORY.md`; `MEMORY.md` itself becomes a
+  union of both sets of lines. Nothing is overwritten without a copy in `~/.memory-os/.backup/`.
+- A file you delete in one account is deleted in the others (after a backup). A whole account,
+  projects folder or memory folder that is simply missing is never read as a deletion.
+- Once joined, it syncs by itself when the picker opens, when you choose an account, and at the start
+  of every Claude session (through the memory-os hook, silently). Without `join`, nothing is shared
+  between accounts. `memory unjoin` stops it and keeps every copy.
+- `memory join` and `memory sync` warn about projects whose `MEMORY.md` is over 200 lines or 25KB:
+  Claude only loads that much of it at session start.
+- Memory a session writes reaches the other accounts at the next sync, not instantly.
+
 Your `~/.memory-os/memory/` is never overwritten or deleted by us, including by uninstall. A
 memory-os file you edited by hand is saved under `~/.memory-os/.backup/` before it is replaced.
 Details: [memory-os/README.md](memory-os/README.md).
@@ -149,7 +181,9 @@ claude-accounts update
 
 This follows how you installed: `brew upgrade claude-accounts`, an `npm install -g` of the latest
 release, or re-running the install script. Homebrew and npm users can also upgrade the usual way;
-the next time you open the picker it notices the new version and refreshes its own files.
+the next time you open the picker it notices the new version and refreshes its own files. In the
+picker, press `u` (or choose **update** in settings): it runs the update, waits for enter, and
+reopens the picker on the new version. Opening the picker never goes online by itself.
 
 ## Uninstalling
 
@@ -162,7 +196,8 @@ claude-accounts uninstall --purge    # also deletes the ~/.claude-<name> account
 This removes the shell block, the memory-os hooks and links, the `~/.local/bin` links and
 `~/.claude-accounts`. Account folders are kept unless you pass `--purge` or say yes. Your default
 `~/.claude`, if it is still in the list, is deleted only if you ask for `--purge` **and** then type a
-separate confirmation; it is never deleted by a script. `~/.memory-os/memory` is always kept, and
+separate confirmation; it is never deleted by a script. Before deleting any account, its memory is
+saved into `~/.memory-os/memory/projects/`. `~/.memory-os/memory` is always kept, and
 the command tells you where it is. To drop the package too: `brew uninstall claude-accounts` or
 `npm rm -g claude-accounts`.
 

@@ -75,7 +75,7 @@ function claude-rm {
     $dir = "$(& node $script:CAInfo remove $script:CAReg $Key @extra)".Trim()
     if ($LASTEXITCODE -ne 0) { return }
     if (-not $dir) { Write-Host "  no account: $Key" -ForegroundColor Yellow; return }
-    if ($Purge) { Write-Host "  removed '$Key' (config dir deleted)" -ForegroundColor Green }
+    if ($Purge) { Write-Host "  removed '$Key' (config dir deleted, its memory is kept in ~/.memory-os)" -ForegroundColor Green }
     else { Write-Host "  removed '$Key' (files kept at $dir)" -ForegroundColor Green }
 }
 

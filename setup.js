@@ -10,6 +10,9 @@
 //   claude-accounts status           what is installed
 //   claude-accounts wire             re-source the switcher from your shell rc files
 //   claude-accounts memory [install|off|status|<memory-os verb>]
+//   claude-accounts memory join      merge the memories of every account into one (and keep doing it)
+//   claude-accounts memory sync      merge them again now
+//   claude-accounts memory unjoin    stop merging; every copy stays where it is
 //   claude-accounts restore [key]    bring back an account removed from the list
 //   claude-accounts uninstall [--purge] [-y]
 //
@@ -21,6 +24,7 @@ const path = require('path');
 const cp = require('child_process');
 const crypto = require('crypto');
 const readline = require('readline');
+const Mem = require('./lib/memory');
 
 const HOME = os.homedir();
 const SRC = __dirname;
@@ -497,16 +501,21 @@ function chmodFor(dst, src) {
   try { fs.chmodSync(dst, fs.statSync(src).mode & 0o111 ? 0o755 : 0o644); } catch (_) {}
 }
 
-// Seed the private memory from the templates, only if there is none yet.
+// Seed the private memory from the templates, only if there is none yet. A memory/
+// that only holds projects/ (the joined account memories) counts as none: it was
+// created by `memory join` before memory-os was installed.
 function seedMemory() {
   const mem = path.join(MEM, 'memory');
-  if (lexists(mem)) return false;
+  if (lexists(mem)) {
+    try { if (fs.readdirSync(mem).some(n => n !== 'projects')) return false; } catch (_) { return false; }
+  }
   const tpl = path.join(MEM, 'templates', 'global');
   if (!exists(tpl)) return false;
   fs.mkdirSync(path.join(mem, 'journal'), { recursive: true });
   for (const f of fs.readdirSync(tpl)) {
     if (!f.endsWith('.md')) continue;
-    fs.copyFileSync(path.join(tpl, f), path.join(mem, f === 'log.md' ? path.join('journal', 'log.md') : f));
+    const dst = path.join(mem, f === 'log.md' ? path.join('journal', 'log.md') : f);
+    if (!lexists(dst)) fs.copyFileSync(path.join(tpl, f), dst);
   }
   return true;
 }
@@ -632,10 +641,10 @@ async function install() {
 
   const c = cfg.command;
   const narrow = cols() < 50;
-  const row = (name, desc) => (narrow ? [`${OR}${name}${RS}`, `  ${DIM}${desc}${RS}`] : [`${OR}${name.padEnd(17)}${RS}${DIM}${desc}${RS}`]);
+  const row = (name, desc) => (narrow ? [`${OR}${name}${RS}`, `  ${DIM}${desc}${RS}`] : [`${OR}${name.padEnd(24)}${RS}${DIM}${desc}${RS}`]);
   const lines = [`${OFF}Done${RS} ${DIM}· open a new terminal, then:${RS}`, ''];
-  lines.push(...row(c, 'pick an account'), ...row('claude-accounts', 'settings, update'));
-  if (mem === 'on') lines.push(...row('memory-os', 'add memory to a repo'));
+  lines.push(...row(c, 'pick an account'), ...row('claude-accounts config', 'settings'), ...row('claude-accounts update', 'get the latest version'));
+  if (mem === 'on') lines.push(...row('claude-accounts memory join', 'one memory for all accounts'), ...row('memory-os', 'add memory to a repo'));
   if (c !== 'claude') lines.push('', `${FT}your normal 'claude' stays untouched${RS}`);
   out(box(lines));
   out('');
@@ -731,37 +740,85 @@ async function configMenu() {
   if (!process.stdin.isTTY) { status(); return; }
   const cfg = readConfig() || { command: 'claude', overrideClaude: true, window: '5h' };
   const memLabel = () => (WIN ? 'not on Windows' : cfg.memory === false ? 'off' : 'on');
+  const joinLabel = () => (cfg.shareMemory === true ? `on, ${Mem.storeCount(HOME)} files` : 'off');
   for (;;) {
     line(`  ${OFF}Settings${RS}  ${FT}${tilde(DST)}${RS}`);
     out('');
     line(`    ${OR}1${RS}  launch command   ${OFF}${cfg.command}${RS} ${DIM}${cfg.overrideClaude === false ? '· claude stays native' : '· overrides claude'}${RS}`);
     line(`    ${OR}2${RS}  usage window     ${OFF}${windowLabel(cfg)}${RS}`);
-    line(`    ${OR}3${RS}  memory-os        ${OFF}${memLabel()}${RS}`);
-    line(`    ${OR}4${RS}  re-wire shells   ${DIM}· repair rc files${RS}`);
-    line(`    ${OR}5${RS}  uninstall`);
+    line(`    ${OR}3${RS}  join memories    ${OFF}${joinLabel()}${RS} ${DIM}· one memory for all accounts${RS}`);
+    line(`    ${OR}4${RS}  memory-os        ${OFF}${memLabel()}${RS}`);
+    line(`    ${OR}5${RS}  update           ${OFF}v${(readManifest() || {}).version || pkgVersion()}${RS} ${DIM}· goes online${RS}`);
+    line(`    ${OR}6${RS}  re-wire shells   ${DIM}· repair rc files${RS}`);
+    line(`    ${OR}7${RS}  uninstall`);
     line(`    ${OR}0${RS}  save & exit`);
     out('');
-    const c = await ask(`  choose ${DIM}[0-5]${RS} `, '0');
+    const c = await ask(`  choose ${DIM}[0-7]${RS} `, '0');
     out('');
     if (c === '1') { cfg.command = await editCommand(cfg); cfg.overrideClaude = cfg.command === 'claude'; writeConfig(cfg); line(`  ${GR}✓${RS} saved\n`); }
     else if (c === '2') { cfg.window = await editWindow(cfg); writeConfig(cfg); line(`  ${GR}✓${RS} saved\n`); }
     else if (c === '3') {
+      if (cfg.shareMemory === true) {
+        const a = await ask(`    1) sync now   2) stop sharing   ${DIM}[1]${RS} `, '1');
+        out('');
+        if (a === '2') { memoryUnjoin(); cfg.shareMemory = false; } else memorySync();
+      } else { memoryJoin(); cfg.shareMemory = true; cfg.memory = true; }
+      out('');
+    }
+    else if (c === '4') {
       if (cfg.memory === false) { cfg.memory = true; writeConfig(cfg); installMemory({ fresh: true }); }
       else { cfg.memory = false; writeConfig(cfg); memoryOff(); }
       out('');
     }
-    else if (c === '4') { for (const f of wireShells()) line(`  ${GR}✓${RS} wired  ${FT}${tilde(f)}${RS}`); out(''); }
-    else if (c === '5') { await uninstall(); return; }
+    else if (c === '5') { update(); return; }
+    else if (c === '6') { for (const f of wireShells()) line(`  ${GR}✓${RS} wired  ${FT}${tilde(f)}${RS}`); out(''); }
+    else if (c === '7') { await uninstall(); return; }
     else { note('open a new terminal for changes to take effect.\n'); return; }
   }
 }
 
-// ── memory command ──────────────────────────────────────────────
-function memoryOff() {
-  const r = removeMemoryWiring();
-  line(step('hooks', `${r.hooks} removed`));
-  line(step('links', `${r.links} removed${r.bin ? ', ' + tilde(path.join(BINDIR, 'memory-os')) : ''}`));
-  line(step('memory', `${tilde(path.join(MEM, 'memory'))} kept`));
+// ── joined memory ───────────────────────────────────────────────
+function printSync(r) {
+  if (r.locked) { line(step('memory', 'another sync is running: try again in a moment', false)); return false; }
+  line(step('accounts', `${r.accounts} read`));
+  line(step('projects', `${r.projects}, ${r.files} file${r.files === 1 ? '' : 's'} in ${tilde(Mem.storeRoot(HOME))}`));
+  line(step('conflicts', r.conflicts ? `${r.conflicts} older cop${r.conflicts === 1 ? 'y' : 'ies'} kept next to the newest (named --from-<account>)` : 'none'));
+  if (r.partial) line(step('partial', 'ran out of time: the next sync finishes the job', false));
+  for (const e of r.errors.slice(0, 5)) line(step('error', `${tilde(e.path)}: ${e.error}`, false));
+  if (r.errors.length > 5) line(step('error', `${r.errors.length - 5} more`, false));
+  for (const o of r.oversize) {
+    line(step('too long', `${o.slug}: MEMORY.md has ${o.lines} lines, ${Math.round(o.bytes / 1024)}KB; Claude only loads 200 lines or 25KB of it`, false));
+  }
+  return r.errors.length === 0;
+}
+const shareOn = () => (readConfig() || {}).shareMemory === true;
+
+// Turn sharing on (installing memory-os first when it is missing) and sync now.
+function memoryJoin() {
+  if (!exists(path.join(DST, 'acctinfo.js'))) { line(`  ${YEL}not installed${RS}: run ${OFF}claude-accounts${RS}\n`); process.exit(1); }
+  const cfg = readConfig() || { command: 'claude', overrideClaude: true, window: '5h' };
+  if (!exists(path.join(MEM, 'bin', 'memory-os'))) { cfg.memory = true; writeConfig(cfg); installMemory({ fresh: true }); out(''); }
+  cfg.shareMemory = true;
+  writeConfig(cfg);
+  line(`  ${OFF}Joining memories${RS}  ${FT}every account, registered or not${RS}`);
+  const ok = printSync(Mem.syncAll({ home: HOME, regPath: REG, waitMs: 15000 }));
+  out('');
+  line(`  ${GR}✓${RS} ${OFF}shared from now on${RS}  ${FT}synced when the picker opens, when you pick an account, and at session start${RS}`);
+  note('Delete accounts freely: their memory stays in the store. Stop sharing with: claude-accounts memory unjoin');
+  out('');
+  return ok;
+}
+function memorySync() {
+  if (!shareOn()) { line(`  ${YEL}!${RS} memories are not joined yet: run ${OFF}claude-accounts memory join${RS}\n`); process.exit(1); }
+  const ok = printSync(Mem.syncAll({ home: HOME, regPath: REG, waitMs: 15000 }));
+  out('');
+  if (!ok) process.exit(1);
+}
+function memoryUnjoin() {
+  const cfg = readConfig();
+  if (cfg) { cfg.shareMemory = false; writeConfig(cfg); }
+  line(`  ${GR}✓${RS} ${OFF}no longer sharing${RS}  ${FT}every account keeps the files it has; the store stays in ${tilde(Mem.storeRoot(HOME))}${RS}`);
+  out('');
 }
 
 function memory() {
@@ -783,12 +840,16 @@ function memory() {
     out('');
     return;
   }
+  if (sub === 'join') { banner(); if (!memoryJoin()) process.exit(1); return; }
+  if (sub === 'sync') { banner(); memorySync(); return; }
+  if (sub === 'unjoin') { banner(); memoryUnjoin(); return; }
   const bin = path.join(MEM, 'bin', 'memory-os');
   if (!exists(bin)) {
     console.error('memory-os is not installed. Run: claude-accounts memory install');
     process.exit(1);
   }
   const r = cp.spawnSync('bash', [bin, sub, ...rest], { stdio: 'inherit' });
+  if (sub === 'status') console.log(`\njoined memories: ${shareOn() ? `on (${Mem.storeCount(HOME)} files in ${tilde(Mem.storeRoot(HOME))})` : 'off (claude-accounts memory join)'}`);
   process.exit(r.status == null ? 1 : r.status);
 }
 
@@ -851,12 +912,16 @@ async function uninstall() {
   if (others.length && process.stdin.isTTY && !purgeFlag) {
     line(`  ${DIM}isolated accounts (own login + history):${RS}`);
     for (const a of others) line(`     ${FT}${a.p.label}  ·  ${tilde(a.dir)}${RS}`);
-    const ans = await ask(`  ${YEL}Also permanently delete these ${others.length} account dir(s)?${RS} ${DIM}cannot be undone [y/N]${RS} `, 'n');
+    const ans = await ask(`  ${YEL}Also permanently delete these ${others.length} account dir(s)?${RS} ${DIM}logins and history cannot be undone, memory is kept [y/N]${RS} `, 'n');
     purge = /^y/i.test(ans);
   }
   if (purge) {
     for (const a of others) {
-      try { fs.rmSync(a.dir, { recursive: true, force: true }); line(step('deleted', tilde(a.dir))); }
+      // memory is not disposable: it goes into the central store first, and a failure keeps the account
+      const saved = Mem.saveAccount({ home: HOME, dir: a.dir });
+      if (!saved.ok) { line(step('kept', `${tilde(a.dir)}: its memory could not be saved (${saved.errors[0] ? saved.errors[0].error : 'unknown'})`, false)); continue; }
+      if (saved.saved) line(step('memory', `${saved.saved} file${saved.saved === 1 ? '' : 's'} from ${a.p.label} kept in ${tilde(Mem.storeRoot(HOME))}`));
+      try { fs.rmSync(a.dir, { recursive: true, force: true }); Mem.forgetAccount(HOME, a.dir); line(step('deleted', tilde(a.dir))); }
       catch (e) { line(step('failed', `${tilde(a.dir)}: ${e.message}`, false)); }
     }
   }
@@ -915,7 +980,7 @@ function status() {
   line(`  ${DIM}version ${OFF}${m.version || pkgVersion(DST)}${DIM} · via ${OFF}${m.channel || 'unknown'}${RS}`);
   if (cfg) line(`  ${DIM}command ${OFF}${cfg.command}${DIM} · usage ${OFF}${windowLabel(cfg)}${RS}`);
   const mem = WIN ? 'not on Windows' : cfg && cfg.memory === false ? 'off' : exists(path.join(MEM, 'bin', 'memory-os')) ? 'on' : 'not installed';
-  line(`  ${DIM}memory-os ${OFF}${mem}${RS}`);
+  line(`  ${DIM}memory-os ${OFF}${mem}${DIM} · joined memories ${OFF}${shareOn() ? 'on' : 'off'}${RS}`);
   out('');
   const j = readJson(REG);
   const profiles = j && Array.isArray(j.profiles) ? j.profiles : [];
@@ -927,7 +992,7 @@ function status() {
 }
 
 // ── main ────────────────────────────────────────────────────────
-const USAGE = 'usage: claude-accounts [install | sync | update | config | status | wire | memory | restore | uninstall [--purge]]';
+const USAGE = 'usage: claude-accounts [install | sync | update | config | status | wire | memory [join | sync | unjoin] | restore | uninstall [--purge]]';
 
 async function main() {
   const cmd = (process.argv[2] || 'install').toLowerCase();

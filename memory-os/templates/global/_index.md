@@ -9,5 +9,6 @@
 - [preferences.md](preferences.md) — how Claude should work: style, defaults, pet peeves
 - [accounts.md](accounts.md) — the accounts he switches between; all the SAME person
 - [journal/log.md](journal/log.md) — dated cross-project log, append-only
+- projects/ — per-project automatic memories gathered from every account (after `claude-accounts memory join`); open only to look at another project's notes
 
 <!-- As a file grows, extend its line with a short hook naming the big things in it. -->

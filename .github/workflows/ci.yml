@@ -87,3 +87,26 @@ jobs:
             zsh -c 'source "$HOME/.claude-accounts/switcher.sh"; type claude >/dev/null' || exit 1
           fi
           echo "shell functions ok"
+
+      - name: PowerShell loads the switcher and uses the primary account
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $h = Join-Path $env:RUNNER_TEMP 'home3'
+          $ca = Join-Path $h '.claude-accounts'
+          New-Item -ItemType Directory -Force $ca | Out-Null
+          $env:USERPROFILE = $h; $env:HOME = $h
+          Set-Variable -Name HOME -Value $h -Force
+          node setup.js install -y
+          if ($LASTEXITCODE) { exit 1 }
+          . (Join-Path $ca 'switcher.ps1')
+          foreach ($f in 'claude','claude-add','claude-acct','claude-use','claude-rm') {
+            if (-not (Get-Command $f -ErrorAction SilentlyContinue)) { Write-Error "MISSING $f"; exit 1 }
+          }
+          $reg = Join-Path $ca 'profiles.json'
+          $dir = node (Join-Path $ca 'acctinfo.js') add $reg work $h
+          if ((_ca_primary) -ne 'DEFAULT') { Write-Error 'primary should be DEFAULT'; exit 1 }
+          claude-rm personal
+          if ((_ca_primary) -ne $dir) { Write-Error 'primary should fall back to work'; exit 1 }
+          claude-acct
+          exit 0

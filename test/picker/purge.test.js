@@ -65,11 +65,12 @@ test('linksInto finds symlinks from other accounts into the target', () => {
   fs.symlinkSync(path.join(h, 'elsewhere'), path.join(h, '.claude-client', 'other'));         // unrelated
   const others = [{ key: 'work', dir: path.join(h, '.claude-work') }, { key: 'client', dir: path.join(h, '.claude-client') }];
   const hits = P.linksInto(path.join(h, '.claude'), others, h);
-  assert.deepStrictEqual(hits.map(x => path.relative(h, x.from)).sort(), ['.claude-client/sub/agents', '.claude-work/skills']);
+  assert.deepStrictEqual(hits.map(x => path.relative(h, x.from).replace(/\\/g, '/')).sort(), ['.claude-client/sub/agents', '.claude-work/skills']);
   assert.deepStrictEqual(P.linksInto(path.join(h, '.claude-work'), others.slice(1), h), []);
   rm(h);
 });
-test('logout only runs against the real HOME, with the right env', () => {
+// The stub is a sh script, which Windows cannot spawn directly.
+if (process.platform !== 'win32') test('logout only runs against the real HOME, with the right env', () => {
   const h = mkHome(), bin = path.join(h, 'claude'), log = path.join(h, 'log');
   fs.writeFileSync(bin, `#!/bin/sh\necho "$CLAUDE_CONFIG_DIR|$*" >> "${log}"\n`, { mode: 0o755 });
   assert.strictEqual(P.logout({ dir: '/x' }, { home: h, realHome: '/somewhere/else', bin }).ran, false);

@@ -4,6 +4,9 @@ const path = require('path');
 const cp = require('child_process');
 const { assert, ROOT, fullHome, regPath, readReg, rm } = require('./helpers');
 
+// The bash switcher and its sh stub are tested on macOS and Linux; CI loads switcher.ps1 on Windows.
+const unixTest = (name, fn) => { if (process.platform !== 'win32') test(name, fn); };
+
 // Copy the engine into <home>/.claude-accounts like the installer does, add a stub claude.
 function install(h) {
   const d = path.join(h, '.claude-accounts');
@@ -14,7 +17,7 @@ function install(h) {
   fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\necho "cfg=\${CLAUDE_CONFIG_DIR:-UNSET} args=$*" >> "${h}/calls"\n`, { mode: 0o755 });
   return bin;
 }
-const env = (h, bin) => ({ ...process.env, HOME: h, PATH: `${bin}:${process.env.PATH}`, NO_COLOR: '1' });
+const env = (h, bin) => ({ ...process.env, HOME: h, USERPROFILE: h, PATH: bin + path.delimiter + process.env.PATH, NO_COLOR: '1' });
 const node = (h, bin, ...a) => cp.spawnSync(process.execPath, [path.join(h, '.claude-accounts', 'acctinfo.js'), ...a], { env: env(h, bin), encoding: 'utf8' });
 const sh = (h, bin, script) => cp.spawnSync('bash', ['-c', `. "$HOME/.claude-accounts/switcher.sh"; ${script}`], { env: env(h, bin), encoding: 'utf8' });
 const calls = h => fs.existsSync(path.join(h, 'calls')) ? fs.readFileSync(path.join(h, 'calls'), 'utf8').trim().split('\n') : [];
@@ -54,7 +57,7 @@ test('status/render adapt to COLUMNS-less pipes and stay readable', () => {
   assert.strictEqual(usage[0].fiveHourPct, 31);
   rm(h);
 });
-test('switcher: `claude <args>` uses the primary account; DEFAULT without node', () => {
+unixTest('switcher: `claude <args>` uses the primary account; DEFAULT without node', () => {
   const h = fullHome(), bin = install(h), reg = regPath(h);
   sh(h, bin, 'claude --version');
   node(h, bin, 'set-primary', reg, 'work');
@@ -64,7 +67,7 @@ test('switcher: `claude <args>` uses the primary account; DEFAULT without node',
   assert.deepStrictEqual(calls(h), ['cfg=UNSET args=--version', `cfg=${path.join(h, '.claude-work')} args=--version`, 'cfg=UNSET args=x']);
   rm(h);
 });
-test('switcher: claude-personal explains itself when DEFAULT was removed; claude-rm delegates', () => {
+unixTest('switcher: claude-personal explains itself when DEFAULT was removed; claude-rm delegates', () => {
   const h = fullHome(), bin = install(h), reg = regPath(h);
   const ok = sh(h, bin, 'claude-personal hi');
   assert.deepStrictEqual(calls(h), ['cfg=UNSET args=hi']);

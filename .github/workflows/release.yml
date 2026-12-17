@@ -2,10 +2,8 @@ name: release
 
 # On every push to main that touches shipped files: run CI, then pick the next version,
 # build the tarball (version stamped in, nothing committed back), tag and publish the
-# GitHub release, and update the Homebrew tap. Then deploy the site (it shows the version).
-#
-# Releases made with GITHUB_TOKEN do not trigger other workflows, which is why CI and the
-# site deploy are called from here instead of listening for the release event.
+# GitHub release, and update the Homebrew tap. pages.yml runs when this workflow finishes
+# and redeploys the site with the new version.
 on:
   push:
     branches: [main]
@@ -125,11 +123,3 @@ jobs:
           git add Formula/claude-accounts.rb
           git commit -m "claude-accounts $V"
           git push || { git pull --rebase && git push; }
-
-  pages:
-    needs: release
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/pages.yml

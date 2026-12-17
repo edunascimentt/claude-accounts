@@ -1,14 +1,17 @@
 name: pages
 
-# Deploys site/ to GitHub Pages. Runs when site/ changes, and from release.yml after each
-# release. __VERSION__ in site/index.html becomes the latest release version.
+# Deploys site/ to GitHub Pages. Runs when site/ changes, and after each successful
+# run of the release workflow. __VERSION__ in site/index.html becomes the latest release version.
 # One-time setup: repo Settings > Pages > Source: GitHub Actions.
 on:
   push:
     branches: [main]
     paths:
       - 'site/**'
-  workflow_call:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +23,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read

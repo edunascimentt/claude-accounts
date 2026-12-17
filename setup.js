@@ -678,8 +678,9 @@ function update() {
   const before = m.version;
   let ok = false;
   if (m.channel === 'brew') {
-    line(`  ${DIM}brew upgrade claude-accounts${RS}`);
-    ok = run('brew', ['upgrade', 'claude-accounts']);
+    line(`  ${DIM}brew update && brew upgrade claude-accounts${RS}`);
+    // Refresh the taps first: `brew upgrade` alone can miss a release from the last day.
+    ok = run('brew', ['update', '--quiet']) && run('brew', ['upgrade', 'edunascimentt/tap/claude-accounts']);
   } else if (m.channel === 'npm') {
     line(`  ${DIM}npm install -g ${TARBALL_URL}${RS}`);
     ok = run('npm', ['install', '-g', TARBALL_URL]);

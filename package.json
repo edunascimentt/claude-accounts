@@ -18,7 +18,6 @@
     "LICENSE"
   ],
   "scripts": {
-    "postinstall": "node -e \"process.env.npm_config_global && console.log('\\n  claude-accounts installed. One more step, run:  claude-accounts\\n')\"",
     "test": "node test/picker/run.js && node test/install/run.js"
   },
   "engines": {

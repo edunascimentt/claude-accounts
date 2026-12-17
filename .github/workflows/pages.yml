@@ -27,18 +27,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.first.outputs.page_url || steps.retry.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
       - name: stamp the latest release version into the page
         run: |
@@ -51,9 +52,28 @@ jobs:
           rm -rf _site && cp -R site _site
           sed -i "s/__VERSION__/$V/g" _site/index.html
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # GitHub can take a few seconds to list an artifact that was just uploaded, and
+      # deploy-pages fails if it looks too early. Wait for it, then allow one retry.
+      - name: wait until the artifact is listed
+        run: |
+          for i in $(seq 1 30); do
+            N="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "github-pages")] | length' || echo 0)"
+            if [ "$N" != 0 ]; then echo "listed after $i check(s)"; break; fi
+            sleep 3
+          done
+
+      - id: first
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: pause before the retry
+        if: steps.first.outcome == 'failure'
+        run: sleep 30
+
+      - id: retry
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v5

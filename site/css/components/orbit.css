@@ -1,0 +1,17 @@
+/* Accounts circling one memory. Rotation is linear so the loop has no seam. */
+.orbit { width: 100%; max-width: 520px; margin-inline: auto; color: var(--night-line); overflow: visible; }
+.orbit__rings circle { stroke: var(--night-line); }
+.orbit__planet { fill: var(--night-raised); stroke: var(--lapis); stroke-width: 1.6; }
+.orbit__letter { fill: var(--marble); font-family: var(--font-display); font-size: 20px; }
+.orbit__core { fill: var(--gold); }
+.orbit__core-label { fill: var(--gold-ink); font-family: var(--font-display); font-weight: 600; font-size: 18px; }
+
+.orbit__arm { transform-origin: 200px 200px; animation: orbit-spin 60s linear infinite; }
+.orbit__arm--b { animation-duration: 90s; animation-direction: reverse; }
+.orbit__arm--c { animation-duration: 120s; }
+/* Counter-rotate each planet so its letter stays upright */
+.orbit__arm > g { transform-box: fill-box; }
+.orbit__arm .orbit__letter { transform-box: fill-box; transform-origin: center; animation: orbit-spin 60s linear infinite reverse; }
+.orbit__arm--b .orbit__letter { animation-duration: 90s; animation-direction: normal; }
+.orbit__arm--c .orbit__letter { animation-duration: 120s; }
+@keyframes orbit-spin { to { transform: rotate(360deg); } }

@@ -1,0 +1,33 @@
+/* Body text, headings, inline code, focus ring */
+body {
+  background: var(--night);
+  color: var(--marble);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
+p { text-wrap: pretty; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: .9em;
+  background: var(--night-raised);
+  border: 1px solid var(--night-line);
+  border-radius: 6px;
+  padding: .1em .4em;
+  overflow-wrap: anywhere;
+}
+
+a { text-decoration-thickness: 1px; text-underline-offset: .2em; }
+a:hover { color: var(--gold); }
+
+/* One visible focus ring for everything */
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+
+::selection { background: var(--gold); color: var(--gold-ink); }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

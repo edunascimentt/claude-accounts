@@ -1,0 +1,5 @@
+/* One capability: icon, short title, one paragraph */
+.feature { padding-block: var(--space-3); border-top: 1px solid var(--night-line); }
+.feature__icon { width: 3rem; height: 3rem; color: var(--gold); margin-bottom: var(--space-2); }
+.feature__title { font-size: 1.6rem; margin-bottom: var(--space-1); }
+.feature__text { color: var(--marble-dim); max-width: 46ch; }

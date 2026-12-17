@@ -1,0 +1,135 @@
+name: release
+
+# On every push to main that touches shipped files: run CI, then pick the next version,
+# build the tarball (version stamped in, nothing committed back), tag and publish the
+# GitHub release, and update the Homebrew tap. Then deploy the site (it shows the version).
+#
+# Releases made with GITHUB_TOKEN do not trigger other workflows, which is why CI and the
+# site deploy are called from here instead of listening for the release event.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'acctinfo.js'
+      - 'lib/**'
+      - 'switcher.*'
+      - 'setup.js'
+      - 'install.*'
+      - 'package.json'
+      - 'memory-os/**'
+      - 'packaging/**'
+      - 'README.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: pick the version
+        id: ver
+        run: |
+          V="$(node packaging/next-version.js)"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$V"
+
+      - name: does the release already exist?
+        id: have
+        run: |
+          if gh release view "v${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: build the tarball
+        if: steps.have.outputs.exists == 'false'
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          npm pkg set version="$V"        # working tree only; never committed
+          mkdir dist
+          npm pack --ignore-scripts --pack-destination dist
+          cp "dist/claude-accounts-$V.tgz" dist/claude-accounts.tgz
+
+      - name: create the tag and release
+        if: steps.have.outputs.exists == 'false'
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          gh release create "v$V" "dist/claude-accounts-$V.tgz" dist/claude-accounts.tgz \
+            --target "$GITHUB_SHA" --title "v$V" --generate-notes --latest
+
+      - name: fetch the published tarball (a re-run must hash what users download)
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          rm -rf pub && mkdir pub
+          gh release download "v$V" --pattern "claude-accounts-$V.tgz" --dir pub
+          echo "SHA256=$(sha256sum "pub/claude-accounts-$V.tgz" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: is the tap deploy key set?
+        id: key
+        env:
+          KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "set=true" >> "$GITHUB_OUTPUT"
+          else echo "set=false" >> "$GITHUB_OUTPUT"; echo "::warning::TAP_DEPLOY_KEY is not set: Homebrew tap not updated"; fi
+
+      - name: check out the tap
+        if: steps.key.outputs.set == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: edunascimentt/homebrew-tap
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: tap
+
+      - name: update the formula
+        if: steps.key.outputs.set == 'true'
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          mkdir -p tap/Formula
+          node packaging/render-formula.js packaging/homebrew/claude-accounts.rb.tmpl "$V" "$SHA256" > tap/Formula/claude-accounts.rb
+          cd tap
+          if git diff --quiet -- Formula/claude-accounts.rb && [ -z "$(git ls-files --others --exclude-standard Formula)" ]; then
+            echo "formula already up to date"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/claude-accounts.rb
+          git commit -m "claude-accounts $V"
+          git push || { git pull --rebase && git push; }
+
+  pages:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

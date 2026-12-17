@@ -28,9 +28,16 @@ _ca_pick() {
     if [ -n "$dir" ]; then _ca_launch "$dir"; else printf '    \033[38;2;138;138;138mcancelled\033[0m\n'; fi
 }
 
-# Bare command -> picker; command + args -> default account (native claude).
+# The primary account's launch dir ("DEFAULT" when there is none, or without node).
+_ca_primary() {
+    local d=""
+    command -v node >/dev/null 2>&1 && d="$(node "$CA_INFO" primary "$CA_REG" 2>/dev/null)"
+    printf '%s' "${d:-DEFAULT}"
+}
+
+# Bare command -> picker; command + args -> the primary account (native claude).
 _ca_entry() {
-    if [ "$#" -gt 0 ]; then _ca_launch DEFAULT "$@"; return; fi
+    if [ "$#" -gt 0 ]; then _ca_launch "$(_ca_primary)" "$@"; return; fi
     _ca_pick
 }
 
@@ -60,16 +67,28 @@ claude-use() {
     [ -n "$dir" ] && _ca_launch "$dir" "$@" || printf "  \033[31mno account: %s\033[0m\n" "$key"
 }
 
+# Remove an account from the list. Any account, the default one included.
+# --purge also deletes its files (the engine does that, with safety checks).
 claude-rm() {
     local key="$1" purge="$2"
-    command -v node >/dev/null 2>&1 || return
-    local dir; dir="$(node "$CA_INFO" remove "$CA_REG" "$key")"
-    [ -z "$dir" ] && { printf "  \033[33mcannot remove '%s' (unknown or the default account)\033[0m\n" "$key"; return; }
-    if [ "$purge" = "--purge" ] && [ -d "$dir" ]; then rm -rf "$dir"; printf "  \033[32mremoved '%s' (config dir deleted)\033[0m\n" "$key"
-    else printf "  \033[32mremoved '%s' (config dir kept at %s)\033[0m\n" "$key" "$dir"; fi
+    command -v node >/dev/null 2>&1 || { printf '  Node.js required.\n'; return 1; }
+    [ -z "$key" ] && { printf '  usage: claude-rm <account> [--purge]\n'; return 1; }
+    local dir
+    dir="$(node "$CA_INFO" remove "$CA_REG" "$key" $purge)" || return 1
+    [ -z "$dir" ] && { printf "  \033[33mno account: %s\033[0m\n" "$key"; return 1; }
+    if [ "$purge" = "--purge" ]; then printf "  \033[32mremoved '%s' (config dir deleted)\033[0m\n" "$key"
+    else printf "  \033[32mremoved '%s' (files kept at %s)\033[0m\n" "$key" "$dir"; fi
 }
 
-claude-personal() { _ca_launch DEFAULT "$@"; }
+# The account in ~/.claude. It may have been removed from the list.
+claude-personal() {
+    if command -v node >/dev/null 2>&1 && ! node "$CA_INFO" list "$CA_REG" 2>/dev/null | grep -qx DEFAULT; then
+        printf "  \033[33mthe default account (~/.claude) is not in your list any more.\033[0m\n"
+        printf '  Use claude-use <name>, or bring it back: run the picker, press s, then restore account.\n'
+        return 1
+    fi
+    _ca_launch DEFAULT "$@"
+}
 claude-work() { claude-use work "$@"; }
 alias cpers='claude-personal'
 alias cwork='claude-work'

@@ -1,0 +1,8 @@
+/* A memory tier: a small column, a title, a sentence */
+.tiers { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-4); }
+.tier { display: grid; grid-template-columns: 3rem 1fr; column-gap: var(--space-2); padding: var(--space-3); background: var(--night-raised); border: 1px solid var(--night-line); border-radius: var(--radius); }
+.tier__column { grid-row: span 2; width: 3rem; fill: var(--marble); }
+.tier__title { font-size: 1.35rem; }
+.tier__text { color: var(--marble-dim); margin-top: .25rem; }
+@media (min-width: 700px) { .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .tier { grid-template-columns: 1fr; } .tier__column { grid-row: auto; width: 2.5rem; margin-bottom: var(--space-1); } }

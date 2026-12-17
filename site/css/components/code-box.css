@@ -1,0 +1,25 @@
+/* A command with its copy button. The command scrolls inside the box, never the page. */
+.code-box {
+  display: flex; align-items: stretch; gap: 0;
+  background: var(--term-bg); border: 1px solid var(--night-line); border-radius: var(--radius);
+  min-width: 0; overflow: hidden;
+}
+.code-box__code {
+  flex: 1 1 auto; min-width: 0;
+  display: block; padding: 1rem 1.1rem;
+  white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+  background: none; border: 0; border-radius: 0; font-size: .95rem; color: var(--term-text);
+  scrollbar-width: thin;
+}
+.code-box__code::before { content: "$ "; color: var(--term-accent); }
+.code-box__copy { flex: none; border-radius: 0; min-width: 5.5rem; }
+.code-box__copy--done { background: var(--term-green); }
+
+/* The hero shows the whole command: smaller type, and it wraps on phones */
+.code-box--hero .code-box__code { font-size: .8rem; align-self: center; }
+
+@media (max-width: 520px) {
+  .code-box--hero .code-box__code { white-space: normal; overflow-wrap: anywhere; align-self: stretch; }
+  .code-box--hero { flex-direction: column; }
+  .code-box--hero .code-box__copy { min-height: 52px; width: 100%; }
+}

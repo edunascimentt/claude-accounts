@@ -1,0 +1,36 @@
+/* Sticky top bar. Wide screens show links; small screens show the menu button. */
+.site-header { position: sticky; top: 0; z-index: 20; background: var(--night); border-bottom: 1px solid var(--night-line); }
+.site-header__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 4rem; }
+.site-header__tools .lang-toggle { display: none; }
+.site-header__tools { display: flex; align-items: center; gap: var(--space-1); }
+.site-header__github { display: none; }
+
+.brand { display: inline-flex; align-items: center; gap: .6rem; min-height: var(--tap); text-decoration: none; color: var(--marble); }
+.brand__mark { width: 1.9rem; height: 1.9rem; color: var(--gold); }
+.brand { white-space: nowrap; }
+.brand__name { font-family: var(--font-display); font-weight: 600; font-size: 1.2rem; }
+
+.site-nav { display: none; gap: var(--space-3); }
+.site-nav__link { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: none; color: var(--marble-dim); }
+.site-nav__link:hover { color: var(--marble); }
+
+.menu-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--tap); height: var(--tap); border: 1px solid var(--night-line); border-radius: var(--radius);
+  background: transparent;
+}
+.menu-button__bars, .menu-button__bars::before, .menu-button__bars::after {
+  display: block; width: 20px; height: 2px; background: var(--marble); position: relative; content: "";
+}
+.menu-button__bars::before { position: absolute; top: -6px; }
+.menu-button__bars::after { position: absolute; top: 6px; }
+.menu-button--open .menu-button__bars { background: transparent; }
+.menu-button--open .menu-button__bars::before { top: 0; transform: rotate(45deg); }
+.menu-button--open .menu-button__bars::after { top: 0; transform: rotate(-45deg); }
+
+@media (min-width: 900px) {
+  .site-nav { display: flex; }
+  .site-header__github { display: inline-flex; }
+  .site-header__tools .lang-toggle { display: inline-flex; }
+  .menu-button { display: none; }
+}

@@ -1,205 +1,200 @@
-# Claude account switcher
+# claude-accounts
 
-Run multiple Claude Code accounts from one terminal — a picker UI on `claude`
-(or a command you pick), plus add/remove any number of accounts, and a per-account
-**usage tag** so you can see at a glance which accounts still have headroom. Each
-account is a fully isolated config dir (own login, history, projects) via
-`CLAUDE_CONFIG_DIR`. Your default `~/.claude` is never touched.
+Run several [Claude Code](https://claude.com/claude-code) accounts from one terminal, and give
+all of them one shared, private memory.
 
-Works in **PowerShell** and **bash/zsh** — **Windows, macOS, Linux** (smoke-tested
-on all three in CI). Needs **Node.js 16+** (the picker engine).
+- **A picker** on `claude`: arrow keys, live usage per account, add / rename / remove in place.
+- **Isolated accounts.** Each one has its own login, history and projects (its own `CLAUDE_CONFIG_DIR`).
+  Your logins are never copied.
+- **memory-os, included.** Two-tier memory (private for you, committed for the team) that follows
+  you across accounts. Installing claude-accounts installs it; see [memory-os](#memory-os).
 
-## Privacy & safety
-
-- **Fully local.** No network calls, no telemetry — the engine only reads your
-  local `~/.claude.json` to show which account is signed in.
-- **Never touches credentials.** New accounts are seeded with copies of your
-  *settings/skills/agents* only — never your login token (`.credentials.json`)
-  or history. A new account is logged-out until you run `/login`.
-- **Your default `~/.claude` is left alone.** Switching only sets
-  `CLAUDE_CONFIG_DIR` for the launched process; your shell environment stays clean.
-- The account registry stays on your machine (`~/.claude-accounts/profiles.json`)
-  — it is **not** part of this repo.
-
-Interactive picker — arrow keys move, manage accounts in place:
+Works on macOS, Linux and Windows (PowerShell). Needs Node.js 16 or newer. memory-os needs bash,
+so on native Windows it is skipped (use WSL).
 
 ```
-  ╭─────────────────────────────────────────────────────╮
-  │  ✻ claude  accounts                                 │
-  │                                                     │
-  │   personal  you@gmail.com              ······     — │
-  │ ❯ work      you@company.com            ●●●●○○   66% │
-  │   client    not logged in                           │
-  │   + add account                                     │
-  │   ⚙ settings                                        │
-  ╰─────────────────────────────────────────────────────╯
-    ↑↓ move · ↵ select · r rename · d delete · a add · s settings · q quit
-    5-hour usage · ● free  ● busy  ● wait  · live from Claude
-    work · 66% used · resets in 2h · week 17%
+  ✻ claude accounts                                             5-hour usage
+
+  ❯ 1  personal ★   you@example.com        ●●○○○○   31%    week  12%
+    2  work         you@company.com        ●●●●●○   82%    week  40%
+    3  client       not logged in
+
+    +  add account
+    ⚙  settings
+  ────────────────────────────────────────────────────────────────────────
+  work   82% used, resets in 2h
+  ↑↓ move   ↵ open   r rename   d remove   p primary   s settings   q quit
 ```
 
-`↑↓`/`j``k` move · `↵` launch the selected account · `r` rename · `d` delete ·
-`a` (or the **+ add account** row) add · `s` (or the **⚙ settings** row) open
-settings. Renaming and adding type **inside the box**. Delete asks `y / n`.
-
-### Which accounts can I use? — the usage gauge
-
-Each logged-in account shows a 6-dot gauge and a **% used** — the **real**
-utilization Claude reports for that account, read straight from its
-`.claude.json` (`cachedUsageUtilization`). No estimation, no guessing:
-
-| colour | % used | meaning |
-|--------|--------|---------|
-| green  | under 50% | plenty of headroom — use it |
-| amber  | 50–85%    | worked a fair bit — ease up |
-| red    | over 85%  | near the limit — pick another account |
-| `—` (grey) | expired / none | Claude's cached figure is for a window that already reset |
-
-The footer shows how fresh the number is, plus reset time and the weekly figure
-(`Natasha · 66% used · read 46m ago · resets in 1h · week 17%`). Switch between
-the **5-hour** and **7-day** limit in settings (`s`). `node acctinfo.js usage
-<registry>` prints the raw numbers as JSON.
-
-> **Where the number comes from — and why it can be stale.** This figure is
-> **Claude's own**, cached in each account's `.claude.json` — we just read it, no
-> estimating and no network calls. Claude refreshes that cache on its own schedule
-> (typically when an account starts a fresh session), *not* on every message. So an
-> account in a long-running session, or one you haven't opened in a while, can read
-> `—` (its cached window has reset) until Claude next refetches it. There's no way
-> for an outside tool to force that refresh — the picker always shows the freshest
-> value Claude has written.
+`★` marks the primary account: the one plain `claude <args>` (for example `claude -p "..."`) uses.
 
 ## Install
 
-Needs **Node.js** (the whole thing runs on it). Pick whichever is easiest:
+Pick one. Then run `claude-accounts` once (the Homebrew and npm routes need that step; the
+script does it for you) and open a new terminal.
 
-**A — Homebrew** (macOS / Linux) — pulls in Node automatically
 ```bash
+# Homebrew (macOS, Linux): brings Node with it
 brew install edunascimentt/tap/claude-accounts
-claude-accounts                # one-time: install engine + wire your shell
+
+# npm (any OS)
+npm i -g https://github.com/edunascimentt/claude-accounts/releases/latest/download/claude-accounts.tgz
+
+# script (macOS, Linux, git-bash): downloads the latest release
+curl -fsSL https://raw.githubusercontent.com/edunascimentt/claude-accounts/main/install.sh | bash
 ```
 
-**B — straight from GitHub** (one command, any OS)
-```bash
-npx github:edunascimentt/claude-accounts
-# or keep the manager command around:
-npm install -g github:edunascimentt/claude-accounts
-claude-accounts                # install + wire shells
-```
-(If published to npm, `npx claude-accounts` / `npm i -g claude-accounts` also work.)
+On Windows PowerShell: `irm https://raw.githubusercontent.com/edunascimentt/claude-accounts/main/install.ps1 | iex`.
 
-**C — from the folder / a sent tarball** (no npm registry needed)
-```bash
-# someone sent you claude-accounts-1.1.0.tgz:
-npm install -g ./claude-accounts-1.1.0.tgz && claude-accounts
-# …or just run the script for your OS, from the unzipped folder:
-node setup.js          # any OS
-pwsh -File install.ps1 # Windows double-click-friendly
-bash install.sh        # macOS / Linux / git-bash
-```
+> The name `claude-accounts` on the npm registry belongs to someone else. Do not run
+> `npm i -g claude-accounts`; use the URL above.
 
-All paths run the same `setup.js`: copies the engine to `~/.claude-accounts/`,
-builds a registry (auto-detecting existing `~/.claude-<name>` dirs), and wires
-your shell rc files — **idempotent**, safe to re-run, replaces older blocks.
+The setup copies the engine to `~/.claude-accounts/`, finds your existing `~/.claude` and
+`~/.claude-<name>` folders, adds one block to your shell rc files, and sets up memory-os. It asks
+two questions (Enter accepts the default): whether the picker takes over the `claude` command or
+gets its own name (such as `cc`), and which usage limit to show, 5-hour or 7-day. Re-running it is
+safe. Coming from version 1? Run `claude-accounts` once after upgrading; your accounts and
+settings are kept.
 
-The installer asks two quick things (Enter accepts the default):
+No network calls and no telemetry, ever, except when you run `claude-accounts update`.
 
-- **Make the picker your default `claude` command?** `Y` overrides bare `claude`;
-  `n` lets you name it instead (e.g. `cc`) and leaves the real `claude` untouched.
-- **Usage window** — show the **5-hour** or **7-day** limit in the gauge.
-
-Open a new terminal (or `. $PROFILE` / `source ~/.bashrc`).
-
-### Manager commands
-```
-claude-accounts              install / re-wire
-claude-accounts config       settings menu — command · window · re-wire · uninstall
-claude-accounts status       list installed accounts
-claude-accounts uninstall    remove the switcher (unwire + delete engine)
-claude-accounts uninstall --purge   …and also delete every isolated account dir
-```
-
-**All of it also lives inside the picker** — press `s` (or pick the **⚙ settings**
-row) for the same options, no separate command needed:
-
-```
-  ╭─────────────────────────────────────────────────────╮
-  │  ✻ claude  settings                                 │
-  │                                                     │
-  │ ❯ launch command  claude                            │
-  │   usage window    5-hour                            │
-  │   re-wire shells  repair shell rc files             │
-  │   uninstall       remove from this system           │
-  │   ← back                                            │
-  ╰─────────────────────────────────────────────────────╯
-    ↑↓ move · ↵ select · esc back
-```
-
-`launch command` and `usage window` save on the spot; `re-wire shells` and
-`uninstall` hand off to the manager (same flow as the CLI below):
-
-```
-  Settings  ~/.claude-accounts        (claude-accounts config)
-
-    1  launch command   claude · overrides claude
-    2  usage window     5-hour · real limit shown
-    3  re-wire shells   · repair rc files
-    4  uninstall        · remove the switcher from this system
-    0  save & exit
-```
-
-**Uninstall** always unwires your shells and deletes `~/.claude-accounts`
-(engine + registry + config). Your default `~/.claude` is never touched. It then
-asks before deleting the isolated `~/.claude-<name>` account dirs — those hold
-real logins + history, so they're kept unless you confirm (or pass `--purge`).
-
-## Use
+## Commands
 
 | command | does |
-|---------|------|
-| `claude` | open the interactive picker (↑↓ nav, in-box rename/add/delete, `s` settings) |
-| `claude <args>` | passthrough to your default account (`claude -p …` etc. unchanged) |
-| `claude-add [name]` | create a new isolated account from the shell, then log in |
-| `claude-acct` | list all accounts + who's signed in |
-| `claude-use <key>` | launch a specific account by key |
-| `claude-rm <key> [-Purge/--purge]` | unregister (optionally delete its dir) |
-| `claude-personal` / `cpers` | default account |
-| `claude-work` / `cwork` | the `work` account |
+|---|---|
+| `claude` | open the picker (or the name you chose at install) |
+| `claude <args>` | pass through to the primary account |
+| `claude-add [name]` | create an account from the shell, then log in |
+| `claude-acct` | list accounts and who is signed in |
+| `claude-use <key>` | launch one account by key |
+| `claude-rm <key> [--purge]` | remove an account from the list (`--purge` also deletes its files) |
+| `claude-accounts` | install or repair, same as `claude-accounts install` |
+| `claude-accounts install [--no-memory] [-y]` | `-y` asks nothing; `--no-memory` skips memory-os and remembers that |
+| `claude-accounts sync` | refresh the installed files from the package; no prompts, changes no settings or accounts |
+| `claude-accounts update` | update through the channel you installed with |
+| `claude-accounts config` | settings menu (the same one is under `s` in the picker) |
+| `claude-accounts status` | version, channel, accounts, memory-os |
+| `claude-accounts restore [key]` | list accounts removed from the list but still on disk, or bring one back |
+| `claude-accounts memory [install\|off\|status\|...]` | manage memory-os; other words go to the `memory-os` command |
+| `claude-accounts uninstall [--purge] [-y]` | remove everything we added |
 
-The picker (`claude`) is the easy path — everything (switch / rename / delete /
-add) lives in the UI. The `claude-*` commands stay for scripting / muscle memory.
-If you named the picker something else at install (e.g. `cc`), use that in place
-of `claude` in the first two rows; the real `claude` stays native.
+## Accounts
 
-The TUI engine reads keys in raw mode and draws on stderr; it prints only the
-chosen account's config dir to stdout, which the shell uses to launch Claude.
+Every account is a config folder. Launching one sets `CLAUDE_CONFIG_DIR` for that process only, so
+your shell stays clean. A new account is seeded with your settings, skills and agents, never your
+login, history or `CLAUDE.md`, so it starts logged out until you run `/login`.
 
-## How it works
+The usage gauge shows what Claude itself reports for each account (read from its `.claude.json`,
+nothing is estimated): green under 50%, amber 50 to 85%, red above. The figure can lag, because
+Claude refreshes it on its own schedule.
 
-- Each account = a config dir. `personal` is the default `~/.claude`
-  (`dir: "DEFAULT"`); others live at `~/.claude-<key>`.
-- Launching sets `CLAUDE_CONFIG_DIR` for that one process only (your shell env
-  stays clean), so cookies/login/history are fully separated.
-- New accounts are seeded with copies of your **tooling only** — `settings.json`,
-  `skills/`, `agents/`, statusline — **not** your login, history, or `CLAUDE.md`.
-  `CLAUDE.md` is deliberately excluded so a new account never inherits your global
-  instructions/memory; each account stays **memory-isolated** and builds its own.
-  Plugins aren't copied (large); copy `~/.claude/plugins` in manually if you want them.
-- Registry: `~/.claude-accounts/profiles.json`. Engine: `acctinfo.js` (Node) —
-  the single source of truth both shells call.
+### Removing accounts, including the primary one
 
-On a fresh machine, first `claude` shows just their default account;
-`claude-add` (or `a` in the picker) builds the rest. Requires Node.js.
+Any account can be removed, the first one (`~/.claude`) included. Press `d` on it, or run
+`claude-rm <key>`. By default only the entry in the list goes; its files stay on disk. `--purge`
+(or the confirmation in the picker) also deletes the files, which holds its login and history and
+cannot be undone.
 
-## Files
+- Removing the primary hands the role to another account; press `p` to pick which.
+- Nothing ever adds a removed account back by itself: not `install`, not `sync`, not `update`.
+- Changed your mind? `claude-accounts restore` lists accounts that are still on disk but not in the
+  list, and `claude-accounts restore <key>` registers one again.
 
-| file | role |
-|------|------|
-| `acctinfo.js` | Node engine — interactive UI / render / registry / usage / add / remove |
-| `switcher.ps1` | PowerShell functions (thin) — binds the picker to your chosen command |
-| `switcher.sh` | bash/zsh functions (thin) — binds the picker to your chosen command |
-| `setup.js` | cross-platform installer / manager (`install` · `config` · `status` · `uninstall`) |
-| `~/.claude-accounts/config.json` | your choices (launch command, plan/budget) — generated, not in repo |
-| `install.ps1` / `install.sh` | one-line launchers → `setup.js` |
-| `package.json` | npm package (`bin: claude-accounts`, `npm pack`) |
-| `LICENSE` | MIT |
+## memory-os
+
+Persistent memory for Claude Code, split by who may read it:
+
+| | global tier | project tier |
+|---|---|---|
+| where | `~/.memory-os/memory/` | `<repo>/.claude/_memory/` |
+| audience | you only, never committed | the whole team, committed with the repo |
+| holds | who you are, how you work, your accounts | how this codebase works |
+
+Claude reads both at the start of a session. Every account of yours shares the global tier, so
+switching accounts does not mean starting over.
+
+```bash
+memory-os init       # add the project tier to the repo you are in
+memory-os check      # scan it for personal data before you share the repo
+memory-os status     # where things are
+```
+
+What installing does: copies the memory-os files to `~/.memory-os`, creates your private
+`memory/` from templates only if you have none, puts `memory-os` in `~/.local/bin`, links the store
+into each account, and **adds a SessionStart hook to each account's `settings.json`**. The hook
+prints a short pointer that tells Claude where your memory is; it sends nothing anywhere. Opt out
+with `claude-accounts install --no-memory` (remembered, so `sync` and `update` respect it), and
+remove it later with `claude-accounts memory off`.
+
+Your `~/.memory-os/memory/` is never overwritten or deleted by us, including by uninstall. A
+memory-os file you edited by hand is saved under `~/.memory-os/.backup/` before it is replaced.
+Details: [memory-os/README.md](memory-os/README.md).
+
+## Privacy
+
+- Local only: no network calls, no telemetry. `update` is the one command that goes online, and
+  only when you run it.
+- Credentials are never read or copied. The engine reads each account's `.claude.json` only to show
+  who is signed in and its usage.
+- The account list lives in `~/.claude-accounts/profiles.json` on your machine, not in any repo.
+- The private memory tier stays on your machine; `memory-os check` helps keep the shared tier clean.
+
+## Updating
+
+```bash
+claude-accounts update
+```
+
+This follows how you installed: `brew upgrade claude-accounts`, an `npm install -g` of the latest
+release, or re-running the install script. Homebrew and npm users can also upgrade the usual way;
+the next time you open the picker it notices the new version and refreshes its own files.
+
+## Uninstalling
+
+```bash
+claude-accounts uninstall            # asks first
+claude-accounts uninstall -y         # no questions
+claude-accounts uninstall --purge    # also deletes the ~/.claude-<name> account folders
+```
+
+This removes the shell block, the memory-os hooks and links, the `~/.local/bin` links and
+`~/.claude-accounts`. Account folders are kept unless you pass `--purge` or say yes. Your default
+`~/.claude`, if it is still in the list, is deleted only if you ask for `--purge` **and** then type a
+separate confirmation; it is never deleted by a script. `~/.memory-os/memory` is always kept, and
+the command tells you where it is. To drop the package too: `brew uninstall claude-accounts` or
+`npm rm -g claude-accounts`.
+
+## Repository layout
+
+| path | what |
+|---|---|
+| `acctinfo.js`, `lib/` | the picker and account engine (Node) |
+| `switcher.sh`, `switcher.ps1` | thin shell functions around the engine |
+| `setup.js` | installer and manager (`claude-accounts`) |
+| `install.sh`, `install.ps1` | one-line installers; they download the latest release |
+| `memory-os/` | memory-os: CLI, templates, spec. Shipped inside this package |
+| `packaging/` | the Homebrew formula template and the release helper scripts |
+| `site/` | the download page (GitHub Pages) |
+| `test/picker`, `test/install` | tests: `node test/picker/run.js`, `node test/install/run.js` |
+| `.github/workflows/` | `ci`, `release`, `pages` |
+
+## How releases work
+
+Nothing to do by hand. Every push to `main` that changes shipped files runs CI on Linux, macOS and
+Windows, and when it passes the `release` workflow:
+
+1. picks the version: `package.json`'s if it is higher than the latest `v*` tag, otherwise the latest
+   tag plus one patch (re-running on a released commit reuses its version);
+2. packs the tarball with that version stamped in (nothing is committed back to `main`);
+3. creates the tag and GitHub release with `claude-accounts.tgz` (what the npm and script
+   installers fetch) and `claude-accounts-<version>.tgz` (what Homebrew pins by hash);
+4. regenerates the formula from `packaging/homebrew/claude-accounts.rb.tmpl` and pushes it to the
+   `edunascimentt/homebrew-tap` repo.
+
+Then the `pages` workflow redeploys `site/` with the new version number. To release a bigger version,
+raise `version` in `package.json`. One-time setup: a deploy key with write access on the tap repo
+saved as the secret `TAP_DEPLOY_KEY`, and Settings > Pages > Source set to GitHub Actions.
+
+## License
+
+MIT

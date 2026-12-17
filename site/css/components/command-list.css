@@ -1,0 +1,8 @@
+/* Command reference: command on one side, plain description on the other */
+.command-list { border-top: 1px solid var(--night-line); }
+.command-list__row { display: grid; gap: .35rem; padding-block: var(--space-2); border-bottom: 1px solid var(--night-line); }
+.command-list dt code { display: inline-block; max-width: 100%; white-space: normal; background: var(--term-bg); }
+.command-list dd { color: var(--marble-dim); }
+@media (min-width: 700px) {
+  .command-list__row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--space-3); align-items: baseline; }
+}

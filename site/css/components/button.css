@@ -1,0 +1,13 @@
+/* Buttons. Always at least 44px tall. */
+.button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--tap); padding: .6rem 1.2rem;
+  border: 1.5px solid transparent; border-radius: var(--radius);
+  font-weight: 600; text-decoration: none; line-height: 1.2;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+.button--primary { background: var(--gold); color: var(--gold-ink); }
+.button--primary:hover { background: var(--marble); color: var(--gold-ink); }
+.button--ghost { border-color: var(--night-line); background: transparent; color: var(--marble); }
+.button--ghost:hover { border-color: var(--gold); color: var(--gold); }
+.button--block { width: 100%; min-height: 56px; font-size: 1.1rem; }

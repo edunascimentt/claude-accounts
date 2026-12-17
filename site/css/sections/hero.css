@@ -1,0 +1,35 @@
+/* Hero: pitch and install on the left, live picker on the right */
+.hero { position: relative; overflow: hidden; padding-block: clamp(3rem, 8vw, 6rem) var(--space-5); }
+.hero__orbits { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--night-line); pointer-events: none; }
+.hero__constellation { color: var(--marble-dim); opacity: .5; }
+.hero__constellation polyline { stroke-dasharray: 1; stroke-dashoffset: 1; animation: hero-draw 2.4s ease-out .6s forwards; }
+.hero__constellation-stars { color: var(--marble); }
+@keyframes hero-draw { to { stroke-dashoffset: 0; } }
+
+.hero__inner { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: center; }
+.hero__title { font-size: clamp(2.6rem, 8.5vw, 4.2rem); margin-block: var(--space-2); }
+.hero__lead { font-size: clamp(1.1rem, 2.4vw, 1.3rem); color: var(--marble-dim); max-width: 46ch; }
+.hero__install { margin-top: var(--space-4); }
+.hero__alt { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: var(--space-1); color: var(--marble-dim); }
+.hero__alt a { display: inline-flex; align-items: center; min-height: var(--tap); }
+.hero__version { display: inline-flex; align-items: center; min-height: var(--tap); }
+.hero__demo-note { margin-top: var(--space-2); color: var(--marble-dim); font-size: .95rem; max-width: 56ch; }
+
+/* One orchestrated entrance, in order */
+.hero__badge, .hero__title, .hero__lead, .hero__install, .hero__demo { animation: hero-in .8s ease-out both; }
+.hero__title { animation-delay: .1s; }
+.hero__lead { animation-delay: .2s; }
+.hero__install { animation-delay: .3s; }
+.hero__demo { animation-delay: .45s; }
+@keyframes hero-in { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+
+@media (min-width: 1000px) {
+  .hero { padding-block-start: clamp(2rem, 4vw, 4.5rem); }
+  .hero__title { font-size: clamp(3rem, 4.4vw, 5rem); }
+  /* Keep the constellation in the empty sky above the picker, off the headline */
+  .hero__constellation, .hero__constellation-stars { transform: translateX(48%); }
+  .hero__inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--space-5); }
+}
+
+/* On one-column layouts the constellation would sit under the headline, so it rests */
+@media (max-width: 999px) { .hero__constellation, .hero__constellation-stars { display: none; } }

@@ -1,14 +1,30 @@
 name: ci
 
+# Pushes to main that touch shipped files are tested by release.yml (it calls this
+# workflow before releasing), so they are ignored here. Keep the two lists in step.
 on:
   push:
-    branches: [main]
+    paths-ignore:
+      - 'acctinfo.js'
+      - 'lib/**'
+      - 'switcher.*'
+      - 'setup.js'
+      - 'install.*'
+      - 'package.json'
+      - 'memory-os/**'
+      - 'packaging/**'
+      - 'README.md'
+      - 'LICENSE'
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  smoke:
-    name: smoke (${{ matrix.os }})
+  test:
+    name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -21,52 +37,76 @@ jobs:
           node-version: 20
 
       - name: syntax check
-        run: node --check acctinfo.js && node --check setup.js
+        run: node --check acctinfo.js && node --check setup.js && node --check packaging/next-version.js && node --check packaging/render-formula.js
 
-      - name: install (wires this runner's shells)
-        run: node setup.js install
+      - name: picker tests
+        run: node test/picker/run.js
 
-      - name: engine — status / list / render / non-TTY guard
+      - name: install tests
+        run: node test/install/run.js
+
+      - name: package contents
         shell: bash
         run: |
+          npm pack --dry-run --ignore-scripts --json > pack.json
+          node -e '
+            const files = JSON.parse(require("fs").readFileSync("pack.json", "utf8"))[0].files.map(f => f.path);
+            for (const need of ["setup.js", "acctinfo.js", "install.sh", "memory-os/bin/memory-os", "memory-os/templates/global/me.md"]) {
+              if (!files.includes(need)) { console.error("missing from package: " + need); process.exit(1); }
+            }
+            console.log(files.length + " files in the package");'
+
+      - name: install in a scratch HOME, then exercise the engine
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/home" USERPROFILE="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+          node setup.js install -y
           REG="$HOME/.claude-accounts/profiles.json"
           ENG="$HOME/.claude-accounts/acctinfo.js"
           test -f "$REG" || { echo "registry missing"; exit 1; }
           node "$ENG" status "$REG"
           node "$ENG" list   "$REG"
-          node "$ENG" render "$REG" >/dev/null
           printf '' | node "$ENG" ui "$REG"   # non-TTY must exit 0, not hang
-          echo "engine ok"
+          node setup.js sync --quiet
+          node setup.js status
+          node setup.js uninstall -y
+          echo "install, sync, uninstall ok"
 
-      - name: bash — functions load
+      - name: bash and zsh load the switcher
         if: runner.os != 'Windows'
         shell: bash
         run: |
+          export HOME="$RUNNER_TEMP/home2"; mkdir -p "$HOME"
+          node setup.js install -y
           source "$HOME/.claude-accounts/switcher.sh"
-          for f in claude claude-add claude-acct claude-use claude-rm claude-personal; do
+          for f in claude claude-add claude-acct claude-use claude-rm; do
             type "$f" >/dev/null 2>&1 || { echo "MISSING $f"; exit 1; }
           done
-          claude-acct
-          echo "bash functions ok"
+          if command -v zsh >/dev/null; then
+            zsh -c 'source "$HOME/.claude-accounts/switcher.sh"; type claude >/dev/null' || exit 1
+          fi
+          echo "shell functions ok"
 
-      - name: zsh — functions load (macOS default shell)
-        if: runner.os == 'macOS'
-        run: |
-          zsh -c '
-            source "$HOME/.claude-accounts/switcher.sh"
-            for f in claude claude-add claude-acct claude-use claude-rm; do
-              type "$f" >/dev/null 2>&1 || { echo "MISSING $f"; exit 1; }
-            done
-            echo "zsh functions ok"
-          '
-
-      - name: powershell — functions load (Windows)
+      - name: PowerShell loads the switcher and uses the primary account
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          . "$HOME\.claude-accounts\switcher.ps1"
+          $h = Join-Path $env:RUNNER_TEMP 'home3'
+          $ca = Join-Path $h '.claude-accounts'
+          New-Item -ItemType Directory -Force $ca | Out-Null
+          $env:USERPROFILE = $h; $env:HOME = $h
+          Set-Variable -Name HOME -Value $h -Force
+          node setup.js install -y
+          if ($LASTEXITCODE) { exit 1 }
+          . (Join-Path $ca 'switcher.ps1')
           foreach ($f in 'claude','claude-add','claude-acct','claude-use','claude-rm') {
             if (-not (Get-Command $f -ErrorAction SilentlyContinue)) { Write-Error "MISSING $f"; exit 1 }
           }
+          $reg = Join-Path $ca 'profiles.json'
+          $dir = node (Join-Path $ca 'acctinfo.js') add $reg work $h
+          if ((_ca_primary) -ne 'DEFAULT') { Write-Error 'primary should be DEFAULT'; exit 1 }
+          claude-rm personal
+          if ((_ca_primary) -ne $dir) { Write-Error 'primary should fall back to work'; exit 1 }
           claude-acct
-          Write-Host 'powershell functions ok'
+          exit 0
